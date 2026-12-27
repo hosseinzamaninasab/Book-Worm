@@ -464,3 +464,39 @@ html[dir=rtl] .panel,html[dir=rtl] dialog{direction:rtl;text-align:start}
 @media(max-width:480px){.settings-nav{grid-template-columns:repeat(3,minmax(0,1fr));padding:7px 10px;gap:3px}.settings-nav button{min-height:45px;flex-direction:row;gap:6px;font-size:11px}.settings-nav button svg{width:19px;height:19px}.settings-nav-label-short{overflow-wrap:anywhere}.about-intro{padding:13px}.about-brand img{width:52px;height:52px}}
 
 .about-brand{display:flex;flex-direction:column;align-items:flex-start;gap:8px}.about-brand img.about-cover{display:block;width:100%;height:auto;max-height:none;object-fit:contain;border-radius:12px;aspect-ratio:1734/907}.about-brand .about-version{margin:0}#about-collaboration{margin-top:8px;font-size:14px;line-height:1.65;color:var(--ink);border-top:1px solid var(--line);padding-top:10px;width:100%}
+
+:root[data-native-android=true] dialog::backdrop{backdrop-filter:none}
+
+/* Android-only compact reader return; the browser retains its original layout. */
+:root[data-enhanced-reader=true] .head-actions #comic-return{
+  position:relative;margin:0;align-self:center;flex:none;width:40px;height:40px;min-width:40px;
+  padding:0;font-size:0;color:var(--ink);border-color:transparent;border-radius:8px;background:transparent
+}
+/* Outline book / return-to-reading icon, same stroke and dimensions as its neighbors. */
+:root[data-enhanced-reader=true] .head-actions #comic-return::before{content:'';display:block;width:21px;height:21px;margin:auto;background:currentColor;mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6c-3-2-6-3-10-2v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-4-1-7 0-10 2Zm0 0v15'/%3E%3C/svg%3E") center/contain no-repeat;}
+:root[data-enhanced-reader=true] .head-actions #comic-return:hover{background:transparent}
+:root[data-enhanced-reader=true] #comic-exit-focus{top:max(8px,calc(max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px)) + 6px));right:max(8px,calc(max(env(safe-area-inset-right,0px),var(--safe-area-inset-right,0px)) + 6px))}
+:root[data-native-android=true] #scroll,:root[data-native-android=true] #scroll .hit{touch-action:pan-x pan-y}
+@media(max-width:390px){
+  :root[data-native-android=true] .topbar{gap:4px}
+  :root[data-enhanced-reader=true] .head-actions{gap:2px}
+  :root[data-enhanced-reader=true] .head-actions button{min-width:35px;padding-inline:6px}
+  :root[data-enhanced-reader=true] .head-actions #comic-return{width:35px;min-width:35px;padding:0}
+}
+#native-select-menu{width:min(440px,calc(100% - 32px));max-height:80dvh;padding:14px;border:1px solid var(--line);border-radius:22px;background:var(--paper);color:var(--ink)}
+#native-select-menu[open]{display:flex;flex-direction:column;gap:7px}
+#native-select-menu .dialog-head{flex:none;padding:0 3px;margin:0}
+#native-select-menu h2{font-size:16px;overflow-wrap:anywhere}
+.native-select-items{overflow:auto;min-height:0;display:grid;gap:5px}
+.native-select-option{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;text-align:start;padding:10px 14px;background:var(--bg);color:var(--ink);border-color:var(--line)}
+.native-select-option[aria-pressed=true]{color:var(--accent);background:var(--wash);font-weight:700;border-color:var(--accent)}
+.native-select-check{width:22px;height:22px;display:grid;place-items:center;flex:none;border:1px solid var(--line);border-radius:50%;font-weight:700}
+.native-select-option[aria-pressed=true] .native-select-check{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
+
+/* Native comic Study reads physical coordinates on the stable layer; OCR
+   word buttons remain keyboard-focusable but cannot disappear under a touch. */
+:root[data-native-android=true][data-comic-context=true] #sheet .hit{pointer-events:none}
+
+/* Web comic taps must not trigger browser double-tap zoom. Pinch zoom stays available. */
+:root[data-enhanced-reader=true][data-comic-context=true] #scroll,:root[data-enhanced-reader=true][data-comic-context=true] #scroll .hit{touch-action:manipulation}
+@media(pointer:coarse){:root[data-enhanced-reader=true][data-comic-context=true] #sheet .hit{pointer-events:none}}

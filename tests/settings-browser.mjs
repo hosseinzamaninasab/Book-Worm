@@ -56,7 +56,7 @@ export async function settingsChecks(page){
   await page.locator('#interface-language').selectOption('en');
   await group(page,'about');
   assert.equal(await page.locator('#settings-about-title').textContent(),'About');
-  assert.equal(await page.locator('#about-version').textContent(),'2.3.0');
+  assert.equal(await page.locator('#about-version').textContent(),'2.4.0');
   assert.ok((await page.locator('#about-collaboration').textContent()).includes('Zoro'));
   assert.ok((await page.locator('.about-developer strong').textContent()).includes('Hossein Zamaninasab'));
   assert.equal(await page.locator('.about-cover').evaluate(img=>img.complete && img.naturalWidth>0),true);

@@ -10,6 +10,7 @@
   <link rel="icon" href="./assets/icon-192.png">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./native-settings-ui.css">
   <meta name="apple-mobile-web-app-title" content="Book Worm">
   <title>Book Worm</title>
   <meta name="description" content="Read PDF, EPUB and CBZ books, manga, manhwa and comics. Tap to translate, listen to words and review saved vocabulary offline.">
@@ -148,7 +149,7 @@
       </nav>
     </section>
   </main>
-  <input id="import-file" type="file" hidden>
+  <input id="import-file" type="file" accept=".pdf,.epub,.cbz,.zip,.smartbook,.json,application/pdf,application/epub+zip,application/zip,application/octet-stream" hidden>
   <dialog id="translation-setup" aria-labelledby="translation-setup-title">
     <div class="setup-mark" aria-hidden="true"><span>A</span><span>あ</span></div>
     <div class="dialog-head"><h2 id="translation-setup-title">Translation settings</h2></div>
@@ -262,17 +263,32 @@
         </section>
         <section class="settings-page" id="settings-translation" aria-labelledby="settings-translation-title" hidden>
           <div class="settings-section-head"><h3 id="settings-translation-title">Translation &amp; OCR</h3><p id="settings-translation-help">Control text recognition and online translation.</p></div>
+          <div class="settings-card" id="native-gesture-settings" hidden>
+            <div class="settings-row"><label for="native-translate-tap" id="native-translate-tap-label">Comic translation gesture</label><select id="native-translate-tap"><option value="single" id="native-tap-single">Single tap</option><option value="double" id="native-tap-double">Double tap</option></select></div>
+            <p class="settings-note" id="native-tap-help">Double tap avoids unwanted scans. Long press still selects an individual word.</p>
+          </div>
           <div class="settings-card">
-            <label class="settings-switch"><input id="auto-ocr" type="checkbox" checked><span><strong id="auto-ocr-label">Automatic OCR</strong><small id="auto-ocr-help">Scan this page and the next automatically.</small></span></label>
+            <label class="settings-switch"><input id="auto-ocr" type="checkbox" checked><span><strong id="auto-ocr-label">Automatic OCR</strong><small id="auto-ocr-help">Scan this page and the next automatically.</small><small id="native-auto-ocr-help" hidden>When idle, pre-scan ordinary pages. Comics are read when you tap; no automatic full-strip scans.</small></span></label>
             <label class="settings-switch"><input id="online-permission" type="checkbox" checked><span><strong id="online-label">Automatic online translation</strong><small id="online-help">Tap text to translate it immediately with MyMemory. Only selected text is sent.</small></span></label>
             <label class="settings-switch"><input id="save-offline-translations" type="checkbox"><span><strong id="save-offline-label">Save translations for offline reading</strong><small id="save-offline-help">Automatically keep future translation results on this device. Off by default; previously saved results stay available.</small></span></label>
-            <button class="settings-action" id="setup-translation">Translation language</button>
+            <button class="settings-action" id="setup-translation"><span id="setup-translation-label">Translation language</span><span id="native-target-language" dir="auto" hidden></span></button>
             <div id="book-translation-options"><button class="settings-action" id="range-open" disabled>Prepare translations for offline reading</button><p id="prepare-hint" class="settings-note">Open a book to prepare its translations.</p></div>
           </div>
           <p class="settings-note" id="offline-translation-note">Saved translations are available offline. New translations require internet.</p>
         </section>
         <section class="settings-page" id="settings-offline" aria-labelledby="settings-offline-title" hidden>
           <div class="settings-section-head"><h3 id="settings-offline-title">Offline &amp; data</h3><p id="settings-offline-help">Keep reading anywhere and protect your library.</p></div>
+          <div class="settings-card native-offline-summary" id="native-offline-summary" hidden>
+            <div class="native-offline-row">
+              <strong id="native-book-label">Book on device</strong><span id="native-book-status"></span>
+            </div>
+            <div class="native-offline-row">
+              <strong id="native-saved-label">Saved translations</strong><span id="native-saved-status" aria-live="polite"></span><small id="native-auto-save-status"></small>
+            </div>
+            <div class="native-offline-row">
+              <strong id="native-new-label">Translate new text</strong><span id="native-new-status"></span>
+            </div>
+          </div>
           <div class="settings-card">
             <p class="settings-status"><span class="settings-status-dot" aria-hidden="true"></span><span id="install-state" role="status"></span></p>
             <button class="settings-action" id="install">Install app</button>
@@ -282,9 +298,14 @@
           </div>
         </section>
         <section class="settings-page" id="settings-about" aria-labelledby="settings-about-title" hidden>
-          <div class="settings-section-head"><h3 id="settings-about-title">About</h3><p id="settings-about-help">Made for the love of reading.</p></div>
+          <div class="settings-section-head"><h3 id="settings-about-title">About</h3></div>
+          <div class="settings-card about-dedication">
+            <svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.7a5.5 5.5 0 0 0-7.8 0L12 5.8l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.5a5.5 5.5 0 0 0 0-7.8Z"/></svg>
+            <p id="about-dedication">I dedicate this app to my beautiful love, Mahsa.</p>
+          </div>
+          <p class="settings-note" id="settings-about-help">Made for the love of reading.</p>
           <div class="settings-card about-intro">
-            <div class="about-brand"><img class="about-cover" src="./assets/book-worm-cover.png" alt="Book Worm — yellow reading glasses on an open book" width="1734" height="907"><span class="about-version" dir="ltr">v<span id="about-version">2.3.0</span></span></div>
+            <div class="about-brand"><img class="about-cover" src="./assets/book-worm-cover.png" alt="Book Worm — yellow reading glasses on an open book" width="1734" height="907"><span class="about-version" dir="ltr">v<span id="about-version">2.4.0</span></span></div>
             <p id="about-purpose">For curious minds and book lovers everywhere: from science and academic books to literature, novels, comics, manga, manhwa and manhua. Read, discover new languages and enjoy your books at your own pace.</p>
           </div>
           <div class="settings-card">

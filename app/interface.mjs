@@ -101,7 +101,8 @@ const labels = {
   '#range-dialog > p:not([id])':['Après confirmation, seul le texte non traduit est envoyé à MyMemory, sans images. Les résultats restent disponibles hors ligne. Gardez le lecteur ouvert.','بعد التأكيد يُرسل النص غير المترجم فقط إلى MyMemory دون صور، وتُحفظ النتائج للقراءة دون اتصال. أبق القارئ مفتوحًا.']
 };
 const controls=Object.entries({...Object.fromEntries(Object.keys(extraLocales).map(key=>[key,[]])),...labels}).map(([selector,translations])=>{
-  const node=document.querySelector(selector);
+  const container=document.querySelector(selector);
+  const node=selector==='#setup-translation'?(container.querySelector('#setup-translation-label')||container):container;
   return [node,{en:node.textContent,fr:translations[0],ar:translations[1],...extraLocales[selector]}];
 });
 let uiLanguage='en';

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.4.0 — Web reader parity with Android
+- Add quick, nonblocking speech-bubble translation cards in comic layouts without switching away from the original page. More provides editable source, retry, selection range and position controls.
+- Choose single- or double-tap translation in comic reading and Study; long press selects a word. Avoid accidental zoom and duplicate lookup from touch, scrolling or multi-touch.
+- Improve local balloon geometry, missing-line recovery, reading order and regional OCR with the browser's bundled Tesseract engine and bounded worker reuse. Native Android OCR remains specific to the Android edition.
+- Improve Fit and fullscreen reading in both Study and comic layouts; keep theme-aware dialogs and a compact return-to-reading icon.
+- Automatic OCR defaults on; existing explicit opt-out is retained. Session translation results avoid redundant requests, with persistent offline saving still opt-in. Corrections persist in full backups.
+- Preserve the original book, add cross-layout touch and controls regression tests, and link to the independently signed Android 2.3.1 release.
+
 ## 2.3.0 — Languages and offline translation preparation
 - Add an About page with developer and AI collaborator credits, version, audience, and project links. Use the original green-and-gold book-and-glasses identity for application icons, the About cover, and offline assets.
 - Recover short centered lines during English comic OCR and group adjacent dialogue within the same speech bubble without merging nearby unrelated text.

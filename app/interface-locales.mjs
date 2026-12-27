@@ -297,6 +297,37 @@ export const extraLocales=Object.freeze({
     "zh": "管理文字识别与在线翻译。",
     "zh-trad": "管理文字辨識與線上翻譯。"
   },
+  "#native-translate-tap-label": {
+    "fa":"حرکت ترجمه در کمیک", "de":"Übersetzungsgeste im Comic", "ja":"コミック翻訳のジェスチャー", "fr":"Geste de traduction en BD", "ar":"إيماءة الترجمة في القصص المصورة", "ru":"Жест перевода в комиксах", "ko":"만화 번역 제스처", "zh":"漫画翻译手势", "zh-trad":"漫畫翻譯手勢"
+  },
+  "#native-tap-single": {
+    "fa":"یک لمس", "de":"Einmal tippen", "ja":"シングルタップ", "fr":"Un appui", "ar":"نقرة واحدة", "ru":"Одно касание", "ko":"한 번 누르기", "zh":"单击", "zh-trad":"單點"
+  },
+  "#native-tap-double": {
+    "fa":"دو بار لمس", "de":"Doppeltippen", "ja":"ダブルタップ", "fr":"Double appui", "ar":"نقرتان", "ru":"Двойное касание", "ko":"두 번 누르기", "zh":"双击", "zh-trad":"雙點"
+  },
+  "#native-tap-help": {
+    "fa":"دو بار لمس از اسکن ناخواسته جلوگیری می‌کند. لمس طولانی همچنان یک واژه را انتخاب می‌کند.",
+    "de":"Doppeltippen verhindert versehentliche Scans. Langes Drücken wählt weiterhin ein einzelnes Wort.",
+    "ja":"ダブルタップで誤った読み取りを防ぎます。長押しで単語を選べます。",
+    "fr":"Le double appui évite les analyses accidentelles. Un appui long sélectionne toujours un mot.",
+    "ar":"النقر المزدوج يمنع المسح غير المقصود. الضغط المطوّل يحدّد كلمة واحدة.",
+    "ru":"Двойное касание предотвращает случайное сканирование. Долгое нажатие по-прежнему выбирает слово.",
+    "ko":"두 번 누르면 원치 않는 스캔을 방지합니다. 길게 누르면 단어를 선택합니다.",
+    "zh":"双击可避免误扫描。长按仍可选择单个单词。",
+    "zh-trad":"雙點可避免誤掃描。長按仍可選取單字。"
+  },
+  "#native-auto-ocr-help": {
+    "fa":"هنگام بیکاری صفحات معمولی را پیش‌خوانی می‌کند؛ متن کمیک تنها با لمس یا کلیک خوانده می‌شود و تصاویر بلند خودکار اسکن نمی‌شوند.",
+    "de":"Normale Seiten werden im Leerlauf gescannt. Comictext wird erst beim Tippen gelesen; lange Seiten werden nicht automatisch gescannt.",
+    "ja":"待機中に通常のページを読み取ります。漫画の文字はタップ時に認識し、長い画像全体は自動で読み取りません。",
+    "fr":"Les pages ordinaires sont analysées au repos. Le texte des BD est reconnu au toucher, sans scanner automatiquement les longues pages.",
+    "ar":"تُفحص الصفحات العادية في وقت الخمول؛ يُقرأ نص القصص المصورة عند اللمس فقط دون مسح الصور الطويلة تلقائيًا.",
+    "ru":"Обычные страницы сканируются в простое. Комиксы распознаются по нажатию, длинные страницы автоматически не сканируются.",
+    "ko":"유휴 상태에서 일반 페이지를 미리 스캔합니다. 만화는 탭할 때 인식하고 긴 페이지 전체를 자동 스캔하지 않습니다.",
+    "zh":"空闲时预扫描普通页面。漫画文字在点按时识别，不自动扫描整个长图。",
+    "zh-trad":"閒置時預先掃描一般頁面。漫畫文字在點按時辨識，不自動掃描整張長圖。"
+  },
   "#auto-ocr-label": {
     "fa": "تشخیص خودکار متن",
     "de": "Automatische OCR",
@@ -403,6 +434,29 @@ export const extraLocales=Object.freeze({
     "ko": "독서를 사랑하는 사람들을 위해.",
     "zh": "为热爱阅读而生。",
     "zh-trad": "為熱愛閱讀而生。"
+  },
+  "#about-dedication": {
+    "fa": "این اپ رو تقدیم می‌کنم به عشق زیبام، مهسا.",
+    "de": "Ich widme diese App meiner wunderschönen Liebe, Mahsa.",
+    "ja": "このアプリを、私の美しい愛する人、Mahsa（マフサ）に捧げます。",
+    "fr": "Je dédie cette application à mon bel amour, Mahsa.",
+    "ar": "أهدي هذا التطبيق إلى حبيبتي الجميلة، مهسا.",
+    "ru": "Я посвящаю это приложение моей прекрасной любимой, Махсе (Mahsa).",
+    "ko": "이 앱을 아름다운 나의 사랑, 마흐사(Mahsa)에게 바칩니다.",
+    "zh": "我将这款应用献给我美丽的挚爱 Mahsa。",
+    "zh-trad": "我將這款應用獻給我美麗的摯愛 Mahsa。"
+  },
+  "#native-book-label": {
+    "fa": "کتاب روی دستگاه", "de": "Buch auf dem Gerät", "ja": "端末内の本", "fr": "Livre sur l’appareil",
+    "ar": "الكتاب على الجهاز", "ru": "Книга на устройстве", "ko": "기기에 저장된 책", "zh": "设备上的书籍", "zh-trad": "裝置上的書籍"
+  },
+  "#native-saved-label": {
+    "fa": "ترجمه‌های ذخیره‌شده", "de": "Gespeicherte Übersetzungen", "ja": "保存済みの翻訳", "fr": "Traductions enregistrées",
+    "ar": "الترجمات المحفوظة", "ru": "Сохранённые переводы", "ko": "저장된 번역", "zh": "已保存的译文", "zh-trad": "已儲存的譯文"
+  },
+  "#native-new-label": {
+    "fa": "ترجمه متن جدید", "de": "Neue Texte übersetzen", "ja": "新しい文章の翻訳", "fr": "Traduire un nouveau texte",
+    "ar": "ترجمة نص جديد", "ru": "Перевод нового текста", "ko": "새 텍스트 번역", "zh": "翻译新文本", "zh-trad": "翻譯新文字"
   },
   "#about-purpose": {
     "fa": "برای ذهن‌های کنجکاو و عاشقان کتاب؛ از کتاب‌های علمی و دانشگاهی تا ادبیات، رمان، کمیک، مانگا، مانهوا و مانها. بخوانید، زبان‌های جدید کشف کنید و با ریتم دلخواه خود از کتاب‌ها لذت ببرید.",

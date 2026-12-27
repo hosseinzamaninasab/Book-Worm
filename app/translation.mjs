@@ -154,7 +154,7 @@ export async function lookup(book, selected, stored, target = 'fa') {
   const ready = target === 'fa' && prepared(book, selected);
   if (ready) return ready;
   const cached = stored ? stored.batches.get(batchId) : await get('batches', [book.key, batchId]);
-  const value = {word: cached?.result?.words?.[w], sentence: cached?.result?.sentences?.[si],
+  const value = {word: cached?.result?.words?.[selected.cacheIndex??w], sentence: cached?.result?.sentences?.[selected.cacheIndex??si],
     paragraph: cached?.result?.paragraph}[mode];
   if (usableTranslation(value, original, target)) return entry(value, 'Saved translation', original);
   if (target === translationSource(book.language)) return {original, label:'Original text', missing:true,
