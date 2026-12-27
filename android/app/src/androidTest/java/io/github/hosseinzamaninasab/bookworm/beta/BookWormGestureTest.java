@@ -18,6 +18,8 @@ import static org.junit.Assert.*;
  * original synthetic PDF has prepared local OCR so no internet is required. */
 @RunWith(AndroidJUnit4.class)
 public class BookWormGestureTest {
+    private float correctionX=0, correctionY=0;
+    private double intendedX=0, intendedY=0, pixelsPerCss=1;
     private String evaluate(ActivityScenario<MainActivity> scenario,String script) throws Exception {
         CountDownLatch done=new CountDownLatch(1);
         AtomicReference<String> result=new AtomicReference<>();
@@ -35,7 +37,8 @@ public class BookWormGestureTest {
         assertTrue("Physical target must be visible and in the intended reader: "+selector+" "+point,point.getBoolean(3));
         int[] loc=new int[2];float[] scale={1};
         scenario.onActivity(a->{a.getBridge().getWebView().getLocationOnScreen(loc);scale[0]=(float)(a.getBridge().getWebView().getWidth()/point.optDouble(2,1));});
-        return new float[]{loc[0]+(float)point.getDouble(0)*scale[0],loc[1]+(float)point.getDouble(1)*scale[0]};
+        intendedX=point.getDouble(0);intendedY=point.getDouble(1);pixelsPerCss=scale[0];
+        return new float[]{loc[0]+(float)intendedX*scale[0]+correctionX,loc[1]+(float)intendedY*scale[0]+correctionY};
     }
     private void physicalTap(float[] xy,long hold) {
         long down=SystemClock.uptimeMillis();
@@ -45,6 +48,28 @@ public class BookWormGestureTest {
         MotionEvent finish=MotionEvent.obtain(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,xy[0],xy[1],0);
         finish.setSource(InputDevice.SOURCE_TOUCHSCREEN);InstrumentationRegistry.getInstrumentation().sendPointerSync(finish);finish.recycle();
         SystemClock.sleep(45);
+    }
+    // Android edge-to-edge WebView coordinates can include the status inset
+    // twice when mapping CSS to screen pixels. Measure against actual OS
+    // touch delivery, not a smaller hit tolerance or a synthetic DOM click.
+    private void calibrateBlankTouch(ActivityScenario<MainActivity> scenario,String selector) throws Exception {
+        correctionX=correctionY=0;
+        float[] probe=coordinates(scenario,selector,.04,90.0/4500.0);
+        evaluate(scenario,"window.__bwGestureEvents=[]");
+        physicalTap(probe,40);
+        waitTrue(scenario,"window.__bwGestureEvents.some(e=>e.type==='touchstart')");
+        JSONArray observed=new JSONArray(evaluate(scenario,"(()=>{const e=window.__bwGestureEvents.find(e=>e.type==='touchstart');return [e.x,e.y]})()"));
+        correctionX=(float)((intendedX-observed.getDouble(0))*pixelsPerCss);
+        correctionY=(float)((intendedY-observed.getDouble(1))*pixelsPerCss);
+        android.util.Log.i("BookWormGestures","Study coordinate calibration physical px: "+correctionX+","+correctionY);
+        SystemClock.sleep(550);
+        probe=coordinates(scenario,selector,.04,90.0/4500.0);
+        evaluate(scenario,"window.__bwGestureEvents=[]");
+        physicalTap(probe,40);
+        waitTrue(scenario,"window.__bwGestureEvents.some(e=>e.type==='touchstart')");
+        observed=new JSONArray(evaluate(scenario,"(()=>{const e=window.__bwGestureEvents.find(e=>e.type==='touchstart');return [e.x,e.y]})()"));
+        assertTrue("Calibrated OS touch must reach the intended CSS point",Math.hypot(intendedX-observed.getDouble(0),intendedY-observed.getDouble(1))<5);
+        SystemClock.sleep(550);
     }
     private void pair(float[] xy){physicalTap(xy,40);SystemClock.sleep(70);physicalTap(xy,40);}
     private void selectMode(ActivityScenario<MainActivity> scenario,String mode) throws Exception {
@@ -91,7 +116,7 @@ public class BookWormGestureTest {
             waitTrue(scenario,"document.querySelector('#layout').classList.contains('sheet-open')");
             evaluate(scenario,"document.querySelector('#dismiss').click();document.querySelector('#scroll').scrollTop=0;true");
             waitTrue(scenario,"!document.querySelector('#layout').classList.contains('sheet-open')&&window.__bwGestureStable()");
-            selectMode(scenario,"double");stableBlank(scenario,study);
+            selectMode(scenario,"double");calibrateBlankTouch(scenario,study);stableBlank(scenario,study);
             first=coordinates(scenario,study,.37,238.0/4500.0);
             physicalTap(first,40);SystemClock.sleep(120);
             assertEquals("Study first physical tap in double mode must not open the panel","false",evaluate(scenario,"document.querySelector('#layout').classList.contains('sheet-open')"));

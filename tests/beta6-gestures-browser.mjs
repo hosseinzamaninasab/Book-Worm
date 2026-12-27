@@ -116,5 +116,11 @@ try{
  await page.touchscreen.tap(first.x,first.y);await page.locator('#layout.sheet-open').waitFor();await page.waitForFunction(()=>document.querySelector('#term').textContent.includes('HELLO'));
  await dismiss.tap();await settings();await select('single');await closeSettings();await page.locator('#scroll').evaluate(el=>el.scrollTop=0);await page.waitForTimeout(100);
  second=await studyCoords(503,.37);await page.touchscreen.tap(second.x,second.y);await page.locator('#layout.sheet-open').waitFor();await page.waitForFunction(()=>document.querySelector('#term').textContent.includes('READY'));
+ // A deliberate tap in the whitespace of a mapped bubble is still a valid
+ // Study selection, rather than a new expensive OCR or a neighboring balloon.
+ await dismiss.tap();await page.locator('#scroll').evaluate(el=>el.scrollTop=0);await page.waitForTimeout(150);
+ const whitespace=await studyCoords(305,.37);await page.touchscreen.tap(whitespace.x,whitespace.y);
+ await page.locator('#layout.sheet-open').waitFor();
+ await page.waitForFunction(()=>document.querySelector('#term').textContent.includes('HELLO'));
  console.log('Beta 7 gestures: raw touch, single and double tap in webtoon AND Study, long press, no blank double-tap zoom/fullscreen, scroll reset, persistent settings and zero accidental OCR passed.');
 }finally{await context.close();await browser.close();await new Promise(ok=>server.close(ok));}

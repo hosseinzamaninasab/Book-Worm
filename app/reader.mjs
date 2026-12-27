@@ -1374,6 +1374,9 @@ function nativeStudyTap(e,gesture='paragraph'){
   clearTimeout(pendingScan);
   const direct=e.target.closest('.hit');
   const nearby=(state.mode==='paragraph'?nearestBubble(state.data,point,state.book.language):nearestWord(state.data,point,state.book.language,9))||
+    // In a comic Study layout a finger can land in the known balloon's
+    // whitespace. Select its nearest word, never an unrelated balloon.
+    nearestBubble(state.data,point,state.book.language)||
     (direct&&{g:Number(direct.dataset.g),w:Number(direct.dataset.i)});
   if(nearby&&!needsComicRefresh(state.data)){void handle(()=>pick(nearby.g,nearby.w));return;}
   // White page margins and empty areas are not reading gestures.
