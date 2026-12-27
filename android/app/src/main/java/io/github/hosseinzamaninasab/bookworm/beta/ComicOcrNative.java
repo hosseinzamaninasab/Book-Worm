@@ -50,6 +50,21 @@ public final class ComicOcrNative extends Plugin {
         tess = candidate;
     }
 
+    /** Prepare only the packaged local English model. Never recognizes pixels,
+     * touches the network, or supersedes an active recognition. The executor
+     * serializes initialization with user OCR; if a newer request is queued,
+     * it initializes the model itself instead of waiting for an idle task. */
+    @PluginMethod public void warm(PluginCall call) {
+        final int ticket=generation.get();
+        worker.execute(()->{
+            try {
+                if(ticket!=generation.get()) { call.resolve(); return; }
+                prepare();
+                call.resolve();
+            } catch(Exception|LinkageError e) { call.reject("Could not prepare local OCR"); }
+        });
+    }
+
     @PluginMethod public void recognize(PluginCall call) {
         String encoded=call.getString("base64");
         Integer psm=call.getInt("psm",6);

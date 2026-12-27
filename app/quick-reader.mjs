@@ -18,6 +18,19 @@ const labels={
  'zh-trad':['正在讀取氣泡…','正在翻譯…','等待 MyMemory…','原文','修正原文','學習','關閉','更多','線上翻譯','重試翻譯','重新讀取','選擇區域','未識別可靠文字。請靠近文字點擊或選擇區域。','新翻譯需要網路。','儲存','取消','顯示對話','單字','對話','已取消讀取。']
 };
 const incompleteCopy={en:'Original text may be incomplete. Read again or correct it.',fa:'ممکن است متن اصلی ناقص باشد. بازخوانی یا اصلاحش کن.',de:'Original möglicherweise unvollständig. Erneut lesen oder korrigieren.',ja:'原文が不完全な可能性があります。再読み取りまたは修正してください。',fr:'Le texte original peut être incomplet. Relisez ou corrigez-le.',ar:'قد يكون النص الأصلي ناقصًا. أعد القراءة أو صححه.',ru:'Оригинал может быть неполным. Перечитайте или исправьте.',ko:'원문이 불완전할 수 있습니다. 다시 읽거나 수정하세요.',zh:'原文可能不完整。请重新读取或修正。','zh-trad':'原文可能不完整。請重新讀取或修正。'};
+const detailLabels={
+ en:['Less','Move card','Auto position','Top','Bottom','Recognized text may be incomplete. Translation uses only the detected text.'],
+ fa:['کمتر','جابجایی کارت','موقعیت خودکار','بالا','پایین','ممکن است متن شناسایی‌شده ناقص باشد. ترجمه فقط براساس متن خوانده‌شده است.'],
+ de:['Weniger','Karte verschieben','Automatische Position','Oben','Unten','Der erkannte Text ist möglicherweise unvollständig. Übersetzung nur des erkannten Texts.'],
+ ja:['閉じる','カードを移動','自動位置','上','下','認識した文字が不完全な場合があります。翻訳は認識した文字のみです。'],
+ fr:['Moins','Déplacer la carte','Position automatique','Haut','Bas','Le texte reconnu peut être incomplet. Seul le texte détecté est traduit.'],
+ ar:['أقل','نقل البطاقة','موضع تلقائي','أعلى','أسفل','قد يكون النص المحدد ناقصًا. الترجمة للنص المكتشف فقط.'],
+ ru:['Меньше','Переместить карточку','Автопозиция','Вверх','Вниз','Распознанный текст может быть неполным. Переведен только обнаруженный текст.'],
+ ko:['접기','카드 이동','자동 위치','위','아래','인식된 텍스트가 불완전할 수 있습니다. 감지된 텍스트만 번역됩니다.'],
+ zh:['收起','移动卡片','自动位置','顶部','底部','识别文字可能不完整。仅翻译检测到的文字。'],
+ 'zh-trad':['收起','移動卡片','自動位置','頂部','底部','辨識文字可能不完整。只翻譯偵測到的文字。']
+};
+const detailKeys={less:0,move:1,auto:2,top:3,bottom:4,provisional:5};
 const L={read:0,translate:1,wait:2,original:3,edit:4,study:5,close:6,more:7,online:8,retry:9,rescan:10,region:11,noText:12,offline:13,save:14,cancel:15,dialogue:16,word:17,bubble:18,cancelled:19};
 const validRect=b=>b&&[b.x,b.y,b.w,b.h].every(Number.isFinite)&&b.x>=0&&b.y>=0&&b.w>0&&b.h>0&&b.x+b.w<=1.002&&b.y+b.h<=1.002;
 export function boundsFor(group,wordIndex){
@@ -47,7 +60,7 @@ export function mergeBubbleData(previous,detected){
     const b=boundsFor(fresh);
     const i=groups.findIndex((old,index)=>!inserted.has(index)&&similar(boundsFor(old),b));
     if(i<0){inserted.add(groups.length);groups.push(fresh);}
-    else {if(!(groups[i].quality?.complete===true&&fresh.quality?.complete===false))groups[i]=fresh;inserted.add(i);}
+    else {if(!(groups[i].ocrRevision===fresh.ocrRevision&&groups[i].quality?.complete===true&&fresh.quality?.complete===false))groups[i]=fresh;inserted.add(i);}
   }
   return {...detected,groups};
 }
@@ -71,7 +84,7 @@ export function pageData(row){return row?.active==='ocr'?row.ocr||row.prepared:r
 export function freshBubble(data,hit){
   if(!hit)return false;
   const method=data.groups[hit.g]?.ocrRevision||data.method||'';
-  return !/^eng-comic-ocr-v[1-8]$/.test(method)&&method!=='eng-ocr';
+  return !/^eng-comic-ocr-v[1-9]$/.test(method)&&method!=='eng-ocr';
 }
 export function pointInFrame(frame,x,y,scale=1){
   const r=frame.getBoundingClientRect();
@@ -109,6 +122,26 @@ function smallerRect(frame,area){
   return {left:r.left+area.x*r.width,right:r.left+(area.x+area.w)*r.width,top:r.top+area.y*r.height,bottom:r.top+(area.y+area.h)*r.height};
 }
 
+// The reader's coordinates and visualViewport offsets are layout CSS pixels.
+// This also works when the keyboard or pinch zoom shrinks the visible region.
+export function quickBounds({view,scroll,safe,anchor,previousSide,manualSide,expanded,cardHeight=0}){
+  const margin=9;
+  const left=view.left+Math.max(margin,safe.left+margin),right=view.left+view.width-Math.max(margin,safe.right+margin);
+  const safeTop=view.top+safe.top+margin,safeBottom=Math.max(safeTop+1,view.top+view.height-safe.bottom-margin);
+  const top=Math.max(safeTop,Math.min(safeBottom-1,scroll.top+margin)),bottom=Math.max(top+1,Math.min(safeBottom,scroll.bottom-margin));
+  const usable=Math.max(1,bottom-top),width=Math.max(1,Math.min(520,right-left));
+  const maxHeight=Math.max(1,Math.min(usable,view.height*(expanded ? .62 : .25),expanded?550:245));
+  const h=Math.min(maxHeight,Math.max(92,cardHeight||120));
+  const roomAbove=Math.max(0,anchor.top-top-6),roomBelow=Math.max(0,bottom-anchor.bottom-6);
+  const automatic=previousSide||'bottom';
+  const other=automatic==='bottom'?'top':'bottom';
+  const room=side=>side==='top'?roomAbove:roomBelow;
+  // Stay on the same side for the selected bubble unless it would obscure it.
+  const side=manualSide==='top'||manualSide==='bottom'?manualSide:
+    room(automatic)>=h||room(automatic)>=room(other)?automatic:other;
+  return {left:left+Math.max(0,(right-left-width)/2),width,top,bottom,maxHeight,side};
+}
+function readCardPosition(){try{const value=localStorage.getItem('bw-native-quick-position');return ['top','bottom','auto'].includes(value)?value:'auto';}catch{return 'auto';}}
 export class QuickReader {
   constructor({scroll,host,context,frameFor,study,toggleChrome,cache,warm,used,onTiming}){
     Object.assign(this,{scroll,host,context,frameFor,study,toggleChrome,cache,warm,used,onTiming,serial:0});
@@ -122,7 +155,10 @@ export class QuickReader {
     this.status=el('small',{className:'quick-status',role:'status'});
     this.originalBtn=button('original');this.more=button('more');this.studyBtn=button('study');
     this.retry=button('retry');this.onlineBtn=button('online');this.rescan=button('rescan');this.region=button('region');this.dialogue=button('dialogue');
-    this.actions=el('div',{className:'quick-actions'},[this.originalBtn,this.more,this.studyBtn,this.retry,this.onlineBtn,this.rescan,this.region,this.dialogue]);
+    this.moveBtn=button('move');
+    this.actions=el('div',{className:'quick-actions'},[this.originalBtn,this.more,this.studyBtn,this.retry,this.onlineBtn,this.dialogue]);
+    this.detailActions=el('div',{className:'quick-actions quick-detail',hidden:true},[this.rescan,this.region,this.moveBtn]);
+    this.manualSide=readCardPosition();
     this.source=el('div',{className:'quick-original',hidden:true});
     this.sourceText=el('p',{dir:'auto'});this.origin=el('small');
     this.editBtn=button('edit');this.source.append(this.sourceText,this.origin,this.editBtn);
@@ -130,10 +166,14 @@ export class QuickReader {
     this.input=el('textarea',{rows:3,maxLength:4000,dir:'auto'});this.input.setAttribute('aria-label','Correct recognized text');
     this.save=button('save');this.save.type='submit';this.cancel=button('cancel');
     this.editor.append(this.input,el('div',{className:'quick-actions'},[this.save,this.cancel]));
-    this.card.append(this.header,this.meaning,this.status,this.actions,this.source,this.editor);host.append(this.card);
+    this.card.append(this.header,this.meaning,this.status,this.actions,this.source,this.detailActions,this.editor);host.append(this.card);
+    this.safeProbe=el('span',{className:'quick-safe-probe'});this.safeProbe.setAttribute('aria-hidden','true');host.append(this.safeProbe);
+    this.expanded=false;this.originalWanted=false;
+    if(window.ResizeObserver){this.sizeObserver=new ResizeObserver(()=>{if(this.visible&&this.current)this.place(this.current);});this.sizeObserver.observe(this.card);this.sizeObserver.observe(this.safeProbe,{box:'border-box'});}
     this.closeBtn.onclick=()=>this.close();
     this.handle.onclick=this.more.onclick=()=>this.expand();
-    this.originalBtn.onclick=()=>{this.source.hidden=!this.source.hidden;if(!this.source.hidden)this.expand(true);};
+    this.originalBtn.onclick=()=>{this.originalWanted=this.source.hidden;this.syncDetails();if(this.current)this.place(this.current);};
+    this.moveBtn.onclick=()=>{const options=['auto','top','bottom'];this.manualSide=options[(options.indexOf(this.manualSide)+1)%3];try{localStorage.setItem('bw-native-quick-position',this.manualSide);}catch{}this.updateMoreLabel();if(this.current)this.place(this.current);};
     this.studyBtn.onclick=()=>this.openStudy();
     this.region.onclick=()=>this.openStudy(true);
     this.retry.onclick=this.onlineBtn.onclick=()=>void this.translate(this.current,true);
@@ -145,6 +185,7 @@ export class QuickReader {
     scroll.addEventListener('scroll',()=>this.checkVisibility(),{passive:true});
     window.addEventListener('resize',()=>this.checkVisibility(),{passive:true});
     window.visualViewport?.addEventListener('resize',()=>this.checkVisibility(),{passive:true});
+    window.visualViewport?.addEventListener('scroll',()=>this.checkVisibility(),{passive:true});
     let start=null;
     this.handle.addEventListener('pointerdown',e=>{start=e.clientY;this.handle.setPointerCapture?.(e.pointerId);});
     this.handle.addEventListener('pointerup',e=>{if(start!==null&&Math.abs(e.clientY-start)>25){
@@ -156,7 +197,7 @@ export class QuickReader {
   t(key){
     const lang=document.documentElement.lang.toLowerCase();
     const code=lang.startsWith('zh')&&/hant|tw|hk/.test(lang)?'zh-trad':lang.split('-')[0];
-    return key==='incomplete'?(incompleteCopy[code]||incompleteCopy.en):(labels[code]||labels.en)[L[key]];
+    return key==='incomplete'?(incompleteCopy[code]||incompleteCopy.en):Object.hasOwn(detailKeys,key)?(detailLabels[code]||detailLabels.en)[detailKeys[key]]:(labels[code]||labels.en)[L[key]];
   }
   localize(){
     for(const node of this.card.querySelectorAll('[data-quick-label]')){
@@ -164,17 +205,23 @@ export class QuickReader {
       if(node===this.closeBtn){node.setAttribute('aria-label',text);node.title=text;}
       else node.textContent=text;
     }
+    this.updateMoreLabel();
   }
+  updateMoreLabel(){this.more.textContent=this.t(this.expanded?'less':'more');this.more.setAttribute('aria-expanded',String(this.expanded));this.moveBtn.textContent=this.t('move')+': '+this.t(this.manualSide);}
+  syncDetails(){this.source.hidden=!(this.current?.selected&&(this.expanded||this.originalWanted));this.detailActions.hidden=!this.expanded;this.card.classList.toggle('expanded',this.expanded||this.originalWanted);this.originalBtn.setAttribute('aria-expanded',String(!this.source.hidden));this.updateMoreLabel();}
   get visible(){return !this.card.hidden;}
   close(){
     const c=this.current;this.serial++;this.current=null;
     c?.abort?.abort();c?.scan?.cancel();
     clearTimeout(c?.waiting);
     this.mark?.remove();this.mark=null;this.card.hidden=true;this.editor.hidden=true;
+    this.expanded=false;this.originalWanted=false;this.syncDetails();
   }
-  expand(on=!this.card.classList.contains('expanded')){
-    this.card.classList.toggle('expanded',on);
-    this.more.setAttribute('aria-expanded',String(on));
+  expand(on=!this.expanded){
+    this.expanded=on;this.card.classList.toggle('expanded',on);
+    if(!on){this.originalWanted=false;this.editor.hidden=true;}
+    this.syncDetails();
+    if(this.current)this.place(this.current);
   }
   same(c,n,point,mode){
     if(!c||c.n!==n||c.mode!==mode||c.target!==this.context()?.target)return false;
@@ -185,15 +232,17 @@ export class QuickReader {
     return Math.hypot((c.point.x-point.x)*point.width,(c.point.y-point.y)*point.height)<=15;
   }
   currentFor(c){return this.current===c&&!c.abort.signal.aborted&&this.context()?.book?.key===c.book.key&&this.context()?.target===c.target;}
+  visibleViewport(){const v=window.visualViewport;return {left:v?.offsetLeft||0,top:v?.offsetTop||0,width:v?.width||window.innerWidth,height:v?.height||window.innerHeight};}
+  safeInsets(){const style=getComputedStyle(this.safeProbe);return {top:parseFloat(style.paddingTop)||0,right:parseFloat(style.paddingRight)||0,bottom:parseFloat(style.paddingBottom)||0,left:parseFloat(style.paddingLeft)||0};}
   place(c){
     const frame=this.frameFor(c.n);if(!frame)return;
-    const r=frame.getBoundingClientRect(),scroll=this.scroll.getBoundingClientRect();
     const area=c.area||{x:c.point.x,y:c.point.y,w:0,h:0};
-    const anchor=smallerRect(frame,area);
-    this.card.dataset.side=(Math.max(scroll.top,anchor.top)+Math.min(scroll.bottom,anchor.bottom))/2>(scroll.top+scroll.bottom)/2?'top':'bottom';
-    this.card.style.setProperty('--quick-top',Math.max(4,scroll.top+8)+'px');
-    const visibleBottom=window.visualViewport?window.visualViewport.offsetTop+window.visualViewport.height:window.innerHeight;
-    this.card.style.setProperty('--quick-bottom',Math.max(4,window.innerHeight-Math.min(scroll.bottom,visibleBottom)+8)+'px');
+    const anchor=smallerRect(frame,area),view=this.visibleViewport();
+    const box=quickBounds({view,scroll:this.scroll.getBoundingClientRect(),safe:this.safeInsets(),anchor,previousSide:c.side,manualSide:this.manualSide,expanded:this.expanded||this.originalWanted,cardHeight:this.card.getBoundingClientRect().height});
+    c.side=box.side;this.card.dataset.side=box.side;
+    this.card.style.setProperty('--quick-left',box.left+'px');this.card.style.setProperty('--quick-width',box.width+'px');
+    this.card.style.setProperty('--quick-top',box.top+'px');this.card.style.setProperty('--quick-bottom',Math.max(0,window.innerHeight-box.bottom)+'px');
+    this.card.style.setProperty('--quick-max-height',box.maxHeight+'px');
     if(c.area&&validRect(c.area)){
       if(!this.mark||this.mark.parentNode!==frame){this.mark?.remove();this.mark=el('span',{className:'quick-mark'});this.mark.setAttribute('aria-hidden','true');frame.append(this.mark);}
       const {x,y,w,h}=c.area;
@@ -205,8 +254,8 @@ export class QuickReader {
     if(!this.editor.hidden){this.place(c);return;}
     const frame=this.frameFor(c.n);
     if(!frame){this.close();return;}
-    const r=smallerRect(frame,c.area||{x:c.point.x,y:c.point.y,w:.002,h:.002}),v=this.scroll.getBoundingClientRect();
-    if(r.bottom<=v.top||r.top>=v.bottom||r.right<=v.left||r.left>=v.right){this.close();return;}
+    const r=smallerRect(frame,c.area||{x:c.point.x,y:c.point.y,w:.002,h:.002}),v=this.scroll.getBoundingClientRect(),view=this.visibleViewport();
+    if(r.bottom<=Math.max(v.top,view.top)||r.top>=Math.min(v.bottom,view.top+view.height)||r.right<=Math.max(v.left,view.left)||r.left>=Math.min(v.right,view.left+view.width)){this.close();return;}
     this.place(c);
   }
   setPhase(c,key){
@@ -223,16 +272,15 @@ export class QuickReader {
     this.originalBtn.hidden=!c.selected;this.editBtn.hidden=!c.selected;
     this.meaning.textContent=answer.meaning||answer.message||'';
     this.meaning.lang=answer.meaning?c.target:'en';this.status.textContent='';
-    this.retry.hidden=Boolean(answer.meaning)||!c.selected;
-    this.onlineBtn.hidden=true;
-    if(!answer.meaning&&(!c.allowOnline||!navigator.onLine)){
-      this.retry.hidden=true;this.onlineBtn.hidden=!navigator.onLine;
-      if(!navigator.onLine)this.status.textContent=this.t('offline');
-    }
-    this.rescan.hidden=!c.uncertain;this.region.hidden=!c.uncertain;
+    this.retry.hidden=true;
+    const translatable=c.selected&&c.target!==translationSource(c.book.language)&&/\p{L}/u.test(c.selected.original);
+    this.onlineBtn.hidden=Boolean(answer.meaning)||!translatable||c.allowOnline||!navigator.onLine;
+    if(!answer.meaning&&!navigator.onLine)this.status.textContent=this.t('offline');
+    this.rescan.hidden=!c.selected;this.region.hidden=false;
     this.dialogue.hidden=c.mode!=='word';
-    if(c.incomplete){this.status.textContent=this.t('incomplete');this.onlineBtn.hidden=!navigator.onLine||Boolean(answer.meaning);this.retry.hidden=true;}
-    else if(c.uncertain){this.status.textContent=this.t('edit')+' · OCR';}
+    if(c.incomplete)this.status.textContent=answer.meaning?this.t('provisional'):this.t('incomplete');
+    else if(c.uncertain)this.status.textContent=this.t('edit')+' · OCR';
+    this.syncDetails();this.place(c);
   }
   async tap(n,point,mode='paragraph',force=false){
     const ctx=this.context();if(!ctx?.book||!ctx.pdf||!point||point.x<0||point.x>1||point.y<0||point.y>1)return;
@@ -248,7 +296,7 @@ export class QuickReader {
     this.close();
     const c=this.current={...ctx,n,point,mode,abort:new AbortController(),began:performance.now(),timing:{}};
     this.localize();this.kind.textContent=this.t(mode==='word'?'word':'bubble');
-    this.card.hidden=false;this.expand(false);this.source.hidden=true;this.editor.hidden=true;
+    this.card.hidden=false;this.expand(false);this.originalWanted=false;this.source.hidden=true;this.editor.hidden=true;
     for(const b of [this.retry,this.onlineBtn,this.rescan,this.region,this.dialogue,this.originalBtn])b.hidden=true;
     this.setPhase(c,'read');this.place(c);c.timing.feedbackMs=Math.round(performance.now()-c.began);this.warm?.();
     const hitFor=data=>mode==='word'?nearestWord(data,point,c.book.language,14):nearestBubble(data,point,c.book.language);
@@ -308,13 +356,13 @@ export class QuickReader {
       if(!this.currentFor(c))return;
       c.timing.localMs=Math.round(performance.now()-c.began);
       this.show(c,answer);
-      if(!answer.meaning&&!c.incomplete&&c.allowOnline&&navigator.onLine&&c.target!==translationSource(c.book.language)&&/\p{L}/u.test(c.selected.original)){
+      if(!answer.meaning&&c.allowOnline&&navigator.onLine&&c.target!==translationSource(c.book.language)&&/\p{L}/u.test(c.selected.original)){
         await this.translate(c);
       }else this.finish(c,answer.meaning?'local':'unavailable');
     }catch(error){
       if(this.currentFor(c)){
         this.status.textContent=this.t('noText');
-        this.rescan.hidden=false;this.region.hidden=false;this.studyBtn.hidden=false;this.finish(c,'ocr-error');
+        this.rescan.hidden=false;this.region.hidden=false;this.studyBtn.hidden=false;this.expand(true);this.finish(c,'ocr-error');
       }
     }finally{clearTimeout(timer);}
   }
@@ -323,17 +371,18 @@ export class QuickReader {
     if(!navigator.onLine){this.status.textContent=this.t('offline');return;}
     if(!explicit&&!c.allowOnline)return;
     if(c.target===translationSource(c.book.language))return;
+    if(!/\p{L}/u.test(c.selected.original))return;
     const start=performance.now();c.translating=true;this.retry.hidden=true;this.onlineBtn.hidden=true;
     this.setPhase(c,'translate');this.originalBtn.hidden=false;
     const wait=c.waiting=setTimeout(()=>{if(this.currentFor(c)&&c.translating)this.status.textContent=this.t('wait');},2200);
     try{
       requestParts(c.selected,c.book.language);
-      const result=await translateOnline(c.book,c.selected,c.target,c.abort.signal,undefined,c.saveOffline,this.cache);
+      const result=await translateOnline(c.book,c.selected,c.target,c.abort.signal,undefined,c.saveOffline&&!c.incomplete&&!c.uncertain,this.cache);
       if(!this.currentFor(c))return;
       this.used?.();c.timing.translationMs=Math.round(performance.now()-start);
       this.show(c,result);this.finish(c,'translated');
     }catch(error){
-      if(this.currentFor(c)){this.meaning.textContent='';this.status.textContent=error.message||this.t('retry');this.retry.hidden=false;this.source.hidden=false;this.sourceText.textContent=c.selected.original;this.finish(c,'translation-error');}
+      if(this.currentFor(c)){this.meaning.textContent='';this.status.textContent=error.message||this.t('retry');this.retry.hidden=false;this.originalWanted=true;this.syncDetails();this.sourceText.textContent=c.selected.original;this.finish(c,'translation-error');}
     }finally{clearTimeout(wait);c.translating=false;}
   }
   finish(c,type){

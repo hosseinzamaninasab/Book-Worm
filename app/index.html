@@ -263,8 +263,12 @@
         </section>
         <section class="settings-page" id="settings-translation" aria-labelledby="settings-translation-title" hidden>
           <div class="settings-section-head"><h3 id="settings-translation-title">Translation &amp; OCR</h3><p id="settings-translation-help">Control text recognition and online translation.</p></div>
+          <div class="settings-card" id="native-gesture-settings" hidden>
+            <div class="settings-row"><label for="native-translate-tap" id="native-translate-tap-label">Comic translation gesture</label><select id="native-translate-tap"><option value="single" id="native-tap-single">Single tap</option><option value="double" id="native-tap-double">Double tap</option></select></div>
+            <p class="settings-note" id="native-tap-help">Double tap avoids unwanted scans. Long press still selects an individual word.</p>
+          </div>
           <div class="settings-card">
-            <label class="settings-switch"><input id="auto-ocr" type="checkbox" checked><span><strong id="auto-ocr-label">Automatic OCR</strong><small id="auto-ocr-help">Scan this page and the next automatically.</small></span></label>
+            <label class="settings-switch"><input id="auto-ocr" type="checkbox" checked><span><strong id="auto-ocr-label">Automatic OCR</strong><small id="auto-ocr-help">Scan this page and the next automatically.</small><small id="native-auto-ocr-help" hidden>When idle, pre-scan ordinary pages and prepare the English comic OCR engine. Comics are read when you tap; no automatic full-strip scans.</small></span></label>
             <label class="settings-switch"><input id="online-permission" type="checkbox" checked><span><strong id="online-label">Automatic online translation</strong><small id="online-help">Tap text to translate it immediately with MyMemory. Only selected text is sent.</small></span></label>
             <label class="settings-switch"><input id="save-offline-translations" type="checkbox"><span><strong id="save-offline-label">Save translations for offline reading</strong><small id="save-offline-help">Automatically keep future translation results on this device. Off by default; previously saved results stay available.</small></span></label>
             <button class="settings-action" id="setup-translation"><span id="setup-translation-label">Translation language</span><span id="native-target-language" dir="auto" hidden></span></button>

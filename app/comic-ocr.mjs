@@ -148,30 +148,53 @@ export function sameComicWord(a, b) {
 }
 
 const readingKey=word=>String(word[0]).normalize('NFC').replace(/[’‘]/gu,"'").toUpperCase();
-const numberToken=word=>/^[+−-]?\d[\d.,:%]*[!?]?$/u.test(word[0]);
+const lettersAndDigits=word=>readingKey(word).replace(/[^A-Z0-9]/g,'');
+// A mixed token such as a name/model number can be genuine. Any disagreement
+// containing digits must be corroborated by two separately measured reads,
+// including disagreements between different numeric strings.
+export const numericReadingConflict=(a,b)=>lettersAndDigits(a)!==lettersAndDigits(b)&&
+  (/\d/.test(a[0])||/\d/.test(b[0]));
+function sameReadingPosition(a,b){
+  if(samePosition(a,b))return true;
+  const width=Math.min(a[1]+a[3],b[1]+b[3])-Math.max(a[1],b[1]);
+  const height=Math.min(a[2]+a[4],b[2]+b[4])-Math.max(a[2],b[2]);
+  const ratio=Math.max(a[3],b[3])/Math.min(a[3],b[3]);
+  const sameText=lettersAndDigits(a)===lettersAndDigits(b);
+  return width>=.56*Math.min(a[3],b[3])&&height>=.50*Math.min(a[4],b[4])&&
+    ratio<=(sameText?2.45:1.75)&&
+    Math.abs(a[1]+a[3]/2-b[1]-b[3]/2)<.29*Math.max(a[3],b[3])&&
+    Math.abs(a[2]+a[4]/2-b[2]-b[4]/2)<.35*Math.max(a[4],b[4]);
+}
+function substantialOverlap(a,b){
+  return Math.min(a[1]+a[3],b[1]+b[3])-Math.max(a[1],b[1])>=.68*Math.min(a[3],b[3])&&
+    Math.min(a[2]+a[4],b[2]+b[4])-Math.max(a[2],b[2])>=.5*Math.min(a[4],b[4]);
+}
 
-/** Compare OCR measurements for the same physical word. Alternative readings
- * are evidence, not a spelling dictionary. In particular, a real level or
- * other number can never be converted to letters after just one conflicting
- * OCR pass, and invented punctuation is never inserted. */
+/** Compare OCR measurements for the same physical word. Alternatives are
+ * evidence, never dictionary substitutions. Preserve genuine numbers and do
+ * not allow a shifted/partially segmented alternative to duplicate a token. */
 export function reconcileComicReadings(primary,passes,{newWords=true}={}){
   const alternatives=passes.flatMap((words,pass)=>words.map(word=>({word,pass})));
   const consensus=entry=>alternatives.filter(other=>other.pass!==entry.pass&&
-    readingKey(other.word)===readingKey(entry.word)&&samePosition(other.word,entry.word));
+    readingKey(other.word)===readingKey(entry.word)&&sameReadingPosition(other.word,entry.word));
   let disagreements=0,corrected=0;
   const words=primary.map(old=>{
-    const candidates=alternatives.filter(entry=>samePosition(old,entry.word)&&readingKey(old)!==readingKey(entry.word))
+    const candidates=alternatives.filter(entry=>sameReadingPosition(old,entry.word)&&readingKey(old)!==readingKey(entry.word))
       .sort((a,b)=>b.word[5]-a.word[5]);
     if(!candidates.length)return old;
     disagreements++;
     for(const entry of candidates){
       const next=entry.word,agreement=consensus(entry);
-      const numericChange=numberToken(old)!==numberToken(next);
-      const punctuationOnly=readingKey(old).replace(/[^A-Z0-9]/g,'')===readingKey(next).replace(/[^A-Z0-9]/g,'');
+      const numericChange=numericReadingConflict(old,next);
+      const punctuationOnly=lettersAndDigits(old)===lettersAndDigits(next);
       const strong=next[5]>=80&&next[5]>=old[5]+10;
       const supported=agreement.some(other=>other.word[5]>=60)&&next[5]>=72&&next[5]>=old[5]+3;
       const preservePunctuation=punctuationOnly&&next[0].length>old[0].length&&next[5]>=old[5]-6&&next[5]>=75;
-      if(numericChange ? supported&&next[5]>=old[5]+10 : strong||supported||preservePunctuation){
+      // Do not turn a measured question mark into a colon or silently remove
+      // punctuation because one alternate crop was tighter.
+      const punctuationChange=punctuationOnly&&!preservePunctuation;
+      const numericSupported=agreement.some(other=>other.word[5]>=72)&&next[5]>=82&&next[5]>=old[5]+10;
+      if(numericChange ? numericSupported : punctuationChange ? supported&&next[5]>=old[5]+10 : strong||supported||preservePunctuation){
         corrected++;return next;
       }
     }
@@ -179,7 +202,7 @@ export function reconcileComicReadings(primary,passes,{newWords=true}={}){
   });
   if(newWords)for(const entry of alternatives.sort((a,b)=>b.word[5]-a.word[5])){
     const word=entry.word;
-    if(words.some(old=>samePosition(old,word)))continue;
+    if(words.some(old=>sameReadingPosition(old,word)||substantialOverlap(old,word)))continue;
     if(word[5]>=72 || word[5]>=60&&consensus(entry).some(other=>other.word[5]>=48))words.push(word);
   }
   return {words,disagreements,corrected};

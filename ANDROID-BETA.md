@@ -2,6 +2,14 @@
 
 The Android wrapper is developed only on `feature/android-beta`, based on the verified Book Worm web reader 2.3.0. The stable `main` and GitHub Pages deployment remain independent.
 
+## Beta 6
+
+- Configure single- or double-tap dialogue translation (single by default); long press selects a word. When Automatic OCR is enabled, text recognition remains local and does not send anything to MyMemory until the reader selects text. Comic OCR is warmed without running expensive full-page background recognition on very tall pages.
+- If automatic online translation is enabled, readable selected text is translated even when the OCR result is marked incomplete. The card retains the warning and does not permanently auto-save uncertain translations. Explicit correction and retry are available; automatic online translation off still sends no selected text without an explicit request.
+- More expands actual source and repair tools, including a persistent Auto/Top/Bottom card position control. The card is constrained to the reading and visual viewport, respecting system-bar and display cutout safe insets in immersive mode, zoom, and when the keyboard opens.
+- Native OCR addresses comic-font glyph conflicts with bounded alternate recognition; numeric changes need independent evidence. Private reference screenshots do not enter the repository.
+- Version `2.3.0-beta.6` (23006), application ID `io.github.hosseinzamaninasab.bookworm.beta.reader6`, side-by-side debug install; use Full backup / restore to transfer a library between separate beta installs. No production signing, public release, or change to the stable web branch.
+
 ## Beta 5
 
 - Reading a comic uses a native-only, nonblocking quick translation overlay without switching the document into Study mode or resizing its scroll viewport. Short tap selects the dialogue; long press selects a word. Explicit Study and region selection remain available. Original/translation view choices remain available for text books, not normal comic reading. The upper duplicate progress display is removed and zoom alternatives are in the reading layout dialog.

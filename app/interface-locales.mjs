@@ -297,6 +297,37 @@ export const extraLocales=Object.freeze({
     "zh": "管理文字识别与在线翻译。",
     "zh-trad": "管理文字辨識與線上翻譯。"
   },
+  "#native-translate-tap-label": {
+    "fa":"حرکت ترجمه در کمیک", "de":"Übersetzungsgeste im Comic", "ja":"コミック翻訳のジェスチャー", "fr":"Geste de traduction en BD", "ar":"إيماءة الترجمة في القصص المصورة", "ru":"Жест перевода в комиксах", "ko":"만화 번역 제스처", "zh":"漫画翻译手势", "zh-trad":"漫畫翻譯手勢"
+  },
+  "#native-tap-single": {
+    "fa":"یک لمس", "de":"Einmal tippen", "ja":"シングルタップ", "fr":"Un appui", "ar":"نقرة واحدة", "ru":"Одно касание", "ko":"한 번 누르기", "zh":"单击", "zh-trad":"單點"
+  },
+  "#native-tap-double": {
+    "fa":"دو بار لمس", "de":"Doppeltippen", "ja":"ダブルタップ", "fr":"Double appui", "ar":"نقرتان", "ru":"Двойное касание", "ko":"두 번 누르기", "zh":"双击", "zh-trad":"雙點"
+  },
+  "#native-tap-help": {
+    "fa":"دو بار لمس از اسکن ناخواسته جلوگیری می‌کند. لمس طولانی همچنان یک واژه را انتخاب می‌کند.",
+    "de":"Doppeltippen verhindert versehentliche Scans. Langes Drücken wählt weiterhin ein einzelnes Wort.",
+    "ja":"ダブルタップで誤った読み取りを防ぎます。長押しで単語を選べます。",
+    "fr":"Le double appui évite les analyses accidentelles. Un appui long sélectionne toujours un mot.",
+    "ar":"النقر المزدوج يمنع المسح غير المقصود. الضغط المطوّل يحدّد كلمة واحدة.",
+    "ru":"Двойное касание предотвращает случайное сканирование. Долгое нажатие по-прежнему выбирает слово.",
+    "ko":"두 번 누르면 원치 않는 스캔을 방지합니다. 길게 누르면 단어를 선택합니다.",
+    "zh":"双击可避免误扫描。长按仍可选择单个单词。",
+    "zh-trad":"雙點可避免誤掃描。長按仍可選取單字。"
+  },
+  "#native-auto-ocr-help": {
+    "fa":"در زمان بیکاری، صفحات معمولی پیش‌اسکن و موتور تشخیص متن انگلیسی کمیک آماده می‌شود. در کمیک‌ها متن هنگام لمس خوانده می‌شود و کل نوار خودکار اسکن نمی‌شود.",
+    "de":"Im Leerlauf normale Seiten vorscannen und die englische Comic-OCR vorbereiten. Comics werden beim Tippen gelesen; ganze Streifen werden nicht automatisch gescannt.",
+    "ja":"待機中に通常のページを事前に読み取り、英語コミックOCRを準備します。コミックはタップ時に読み取り、長いページ全体は自動でスキャンしません。",
+    "fr":"En période d’inactivité, analysez les pages ordinaires et préparez l’OCR des BD en anglais. La BD est lue au toucher, sans balayage automatique de la bande entière.",
+    "ar":"عند الخمول، تُفحص الصفحات العادية مسبقًا ويُجهّز محرك تعرّف القصص المصورة الإنجليزية. تُقرأ القصص عند اللمس، دون مسح الشريط الطويل تلقائيًا.",
+    "ru":"В режиме ожидания обычные страницы сканируются заранее, а английское OCR комиксов подготавливается. Комиксы распознаются по касанию, без автоматического сканирования всей ленты.",
+    "ko":"유휴 상태에서 일반 페이지를 미리 스캔하고 영어 만화 OCR을 준비합니다. 만화는 탭할 때 인식하며 전체 스크롤 페이지를 자동으로 스캔하지 않습니다.",
+    "zh":"空闲时预扫描普通页面并准备英文漫画OCR。漫画在点按时识别，不自动扫描整个长图。",
+    "zh-trad":"閒置時預先掃描一般頁面並準備英文漫畫 OCR。漫畫在點按時辨識，不自動掃描整張長圖。"
+  },
   "#auto-ocr-label": {
     "fa": "تشخیص خودکار متن",
     "de": "Automatische OCR",

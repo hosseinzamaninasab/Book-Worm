@@ -321,7 +321,7 @@ export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, prefer
       if (comic) found.sort((a,b)=>a.words[0][2]-b.words[0][2]);
       groups = mergeComicRegions(groups, found);
     }
-    const method = comic ? (native?'eng-comic-ocr-v9':'eng-comic-ocr-v6') : languages[language] + '-ocr';
+    const method = comic ? (native?'eng-comic-ocr-v10':'eng-comic-ocr-v6') : languages[language] + '-ocr';
     const result={page:pg.pageNumber,method,groups:comic?joinComicParagraphs(groups,base.height/base.width):groups};
     if(boundedTap&&comic){
       const hit=nearestBubble(result,tapPoint,language),selected=hit&&result.groups[hit.g];

@@ -1,6 +1,6 @@
 {
-  "appId": "io.github.hosseinzamaninasab.bookworm.beta.reader",
-  "appName": "Book Worm Beta 5",
+  "appId": "io.github.hosseinzamaninasab.bookworm.beta.reader6",
+  "appName": "Book Worm Beta 6",
   "webDir": "work/android-web",
   "server": {
     "hostname": "localhost",
@@ -21,7 +21,7 @@
       "enabled": false
     },
     "SystemBars": {
-      "insetsHandling": "native",
+      "insetsHandling": "css",
       "initialViewportFitValueHint": "cover"
     }
   }

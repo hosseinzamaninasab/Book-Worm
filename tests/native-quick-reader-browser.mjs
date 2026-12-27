@@ -55,9 +55,9 @@ try{
     const store=await import('./storage.mjs'),id=(await store.get('prefs','active')).value;
     const make=(a,b,y)=>{
       const x=0.25,top=(y-32)/15000,w=.5,h=45/15000;
-      return {kind:'paragraph',ocrRevision:'eng-comic-ocr-v9',words:[[a,x,top,.24,h,97],[b,.51,top,.24,h,97]],bubble:{x:.2375,y:(y-100)/15000,w:.525,h:180/15000,bands:[[(y-93)/15000,(y+75)/15000,.24,.76]]}};
+      return {kind:'paragraph',ocrRevision:'eng-comic-ocr-v10',words:[[a,x,top,.24,h,97],[b,.51,top,.24,h,97]],bubble:{x:.2375,y:(y-100)/15000,w:.525,h:180/15000,bands:[[(y-93)/15000,(y+75)/15000,.24,.76]]}};
     };
-    await store.put('pages',{key:[id,1],id:1,book:id,active:'ocr',ocr:{page:1,method:'eng-comic-ocr-v9',groups:[make('HELLO','WORLD',250),make('READY','NOW',515),make('OPEN','DOOR',810)]}});
+    await store.put('pages',{key:[id,1],id:1,book:id,active:'ocr',ocr:{page:1,method:'eng-comic-ocr-v10',groups:[make('HELLO','WORLD',250),make('READY','NOW',515),{...make('OPEN','DOOR',810),quality:{complete:false}}]}});
   });
   const card=page.locator('#quick-translation');
   const coords=async(y)=>page.locator('#comic-deck .comic-page').first().evaluate((f,y)=>{const r=f.getBoundingClientRect();return {x:r.left+r.width*.5,y:r.top+r.height*y/15000};},y);
@@ -77,7 +77,24 @@ try{
   assert.deepEqual(await position(),initial,'opening/switching card preserves scroll, viewport and page');
   const h=await card.evaluate(e=>e.getBoundingClientRect().height);
   assert.ok(h<=780*.27,'short card small '+h);
-  await page.screenshot({path:artifacts+'/beta5-quick-card.png'});
+  await page.screenshot({path:artifacts+'/beta6-quick-card.png'});
+  // More must actually expose original text and additional controls.
+  await card.locator('[data-quick-label=more]').tap();
+  await card.locator('.quick-original').waitFor({state:'visible'});
+  await card.locator('[data-quick-label=edit]').waitFor({state:'visible'});
+  await card.locator('.quick-detail').waitFor({state:'visible'});
+  await page.screenshot({path:artifacts+'/beta6-more.png'});
+  await card.locator('[data-quick-label=move]').tap();
+  assert.equal(await card.getAttribute('data-side'),'top');
+  await card.locator('[data-quick-label=move]').tap();
+  assert.equal(await card.getAttribute('data-side'),'bottom');
+  await card.locator('[data-quick-label=move]').tap(); // restore Auto
+  await card.locator('[data-quick-label=more]').tap();
+  assert.equal(await card.locator('.quick-detail').isVisible(),false);
+  await page.evaluate(()=>{const root=document.documentElement;root.style.setProperty('--safe-area-inset-top','36px');root.style.setProperty('--safe-area-inset-bottom','28px');root.style.setProperty('--safe-area-inset-left','4px');root.style.setProperty('--safe-area-inset-right','6px');});
+  await page.waitForFunction(()=>document.querySelector('#quick-translation').getBoundingClientRect().x>=13);
+  const bounded=await card.evaluate(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom};});
+  assert.ok(bounded.x>=13&&bounded.y>=45&&bounded.right<=345&&bounded.bottom<=743,JSON.stringify(bounded));
   await card.locator('.quick-close').tap();await card.waitFor({state:'hidden'});
   assert.deepEqual(await position(),initial);
   for(let i=0;i<10;i++){
@@ -92,6 +109,8 @@ try{
   await page.locator('.quick-kind').filter({hasText:'Word'}).waitFor({timeout:5000});
   await page.touchscreen.tap(third.x,third.y);await page.locator('.quick-kind').filter({hasText:'Dialogue'}).waitFor();
   await page.locator('.quick-meaning').filter({hasText:'در را باز کن'}).waitFor();
+  assert.equal(await card.locator('[data-quick-label=online]').isVisible(),false,'incomplete OCR still automatically translates when allowed');
+  assert.ok((await card.locator('.quick-status').textContent()).includes('incomplete'),'retain provisional warning');
   await page.touchscreen.tap(second.x,second.y);await page.locator('.quick-meaning').filter({hasText:'اکنون آماده‌ام'}).waitFor();
   await card.locator('[data-quick-label=original]').tap();
   await card.locator('[data-quick-label=edit]').tap();
@@ -125,6 +144,20 @@ try{
   await card.locator('[data-quick-label=online]').waitFor({state:'visible'});
   assert.equal(requests.length,count,'automatic translation disabled sends no text');
   await card.locator('.quick-close').tap();
+  // Open the actual immersive reader (the user's screenshot overlapped status bar).
+  await page.locator('#full').tap();
+  await page.waitForFunction(()=>document.documentElement.classList.contains('comic-immersive'));
+  await page.waitForTimeout(250);second=await coords(503);
+  await page.touchscreen.tap(second.x,second.y);await card.waitFor({state:'visible'});
+  await card.locator('[data-quick-label=more]').tap();
+  await card.locator('[data-quick-label=move]').tap();
+  assert.equal(await card.getAttribute('data-side'),'top');
+  const immersive=await card.evaluate(e=>{const r=e.getBoundingClientRect();return {top:r.top,bottom:r.bottom};});
+  assert.ok(immersive.top>=45&&immersive.bottom<=743,JSON.stringify(immersive));
+  await page.screenshot({path:artifacts+'/beta6-safe-immersive.png'});
+  await card.locator('[data-quick-label=move]').tap();await card.locator('[data-quick-label=move]').tap();
+  await card.locator('.quick-close').tap();await page.locator('#comic-exit-focus').tap();
+  await page.waitForFunction(()=>!document.documentElement.classList.contains('comic-immersive'));
   // Wider phone and larger text: short result remains accessible.
   await page.setViewportSize({width:412,height:915});
   await page.evaluate(()=>document.documentElement.style.fontSize='150%');
@@ -132,7 +165,7 @@ try{
   await page.touchscreen.tap(first.x,first.y);await card.waitFor({state:'visible'});
   await card.locator('[data-quick-label=online]').waitFor({state:'visible'});
   assert.ok(await card.locator('.quick-close').isVisible());
-  await page.screenshot({path:artifacts+'/beta5-large-text.png'});
+  await page.screenshot({path:artifacts+'/beta6-large-text.png'});
   await card.locator('.quick-close').tap();
   console.log('Native quick reader: touch, first tap, stable viewport, delayed replies, repeated tap cache, corrected source persistence, scroll dismissal, offline privacy, 360/412 width and larger text passed.');
   console.log('Timing entries (metadata only):',JSON.stringify(await page.evaluate(()=>window.bookWormPerf())));

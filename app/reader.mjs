@@ -7,6 +7,8 @@ import {ComicDeck} from './comic-deck.mjs';
 import {comicPresets, readingSettings, normalizedOffset} from './comic-layout.mjs';
 import {createSpeaker} from './speech.mjs';
 import {isAndroidNative, androidPlugin, saveAndroidExport, createAndroidSpeaker} from './native-android.mjs';
+import {createNativeTapGesture,nativeTapPreference,automaticOcrPreference} from './native-reading-gestures.mjs';
+import {nativeComicPlugin} from './native-comic-ocr.mjs';
 import {addLine} from './comic-lines.mjs';
 import {installThemedSelects} from './native-select.mjs';
 import {joinComicParagraphs} from './comic-ocr.mjs';
@@ -40,11 +42,14 @@ function setInstallStatus(key){installStatusKey=key;set('#install-state',setting
 const viewport = window.visualViewport;
 const panel = $('#panel');
 let job, minimized=false, comicSaveTimer, comicPending;
+const nativeTap=createNativeTapGesture();
+let nativeIdleEpoch=0,nativeWarmTimer=null,nativeWarmDone=false,nativeWarmRunning=false;
+const nativeIdleAttempts=new Set();
 const state = {
   book: null, pdf: null, page: 1, data: null, row: null, annotations: [], selected: null,
   answer: null, target: 'en', mode: 'word', view: 'pdf', zoom: 1, fitPage: false, pageTicket: 0, paintTicket: 0, pickTicket: 0,
   openTicket: 0, flash: false, pending: null, drawing: null, installPrompt: null,
-  allowOnline: true, saveOffline: false, translationRequest: null, rtlPages: false, defaultRtl: false, comic: readingSettings(), comicOffset:0, ocr: null, prefetch: null, editing: null, toast: null, autoOcr: true, navigation: Promise.resolve()
+  allowOnline: true, saveOffline: false, translationRequest: null, rtlPages: false, defaultRtl: false, comic: readingSettings(), comicOffset:0, ocr: null, prefetch: null, editing: null, toast: null, autoOcr: true, nativeTapMode: 'single', navigation: Promise.resolve()
 };
 const deck = new ComicDeck(scroll, $('#comic-deck'), comicMoved);
 function warmOnlineTranslation(){
@@ -114,6 +119,7 @@ function comicMoved(n, offset, last) {
   comicPending={key,page:n,offset:state.comicOffset,visited};
   clearTimeout(comicSaveTimer);
   comicSaveTimer=setTimeout(()=>void flushComicProgress(),220);
+  if(nativeAndroid)scheduleComicWarm();
 }
 function flushComicProgress() {
   clearTimeout(comicSaveTimer);
@@ -383,7 +389,7 @@ function legacyComicOcr(book, data) {
 
 // Previous comic OCR versions could miss a small line at the edge of a
 // speech balloon. Give an existing tap one bounded rescan after upgrading.
-function needsComicRefresh(data) { return (nativeAndroid?/^eng-comic-ocr-v[1-8]$/:/^eng-comic-ocr-v[1-5]$/).test(data?.method||''); }
+function needsComicRefresh(data) { return (nativeAndroid?/^eng-comic-ocr-v[1-9]$/:/^eng-comic-ocr-v[1-5]$/).test(data?.method||''); }
 
 function boxes() {
   const fragment = document.createDocumentFragment();
@@ -426,10 +432,39 @@ function setData(row) {
 
 function stopOcr() {
   clearTimeout(state.prefetch);
+  if(nativeAndroid){++nativeIdleEpoch;clearTimeout(nativeWarmTimer);nativeWarmTimer=null;}
   if (!state.ocr) return;
   const old = state.ocr;
   state.ocr = null;
+  if(old.automatic)nativeIdleAttempts.delete(old.attemptKey);
   old.job?.cancel();
+}
+function pauseNativePreScan(){
+  if(!nativeAndroid)return;
+  // User touch, navigation, scroll or a modal always takes precedence over
+  // speculative OCR. A pending storage read is invalidated as well as a job.
+  ++nativeIdleEpoch;clearTimeout(state.prefetch);clearTimeout(nativeWarmTimer);nativeWarmTimer=null;
+  if(state.ocr?.automatic)stopOcr();
+}
+function nativeIdleReady(){
+  return state.autoOcr&&state.book&&state.pdf&&!state.ocr&&!touch&&!quick?.visible&&
+    !state.pending&&!job&&!state.translationRequest&&document.visibilityState==='visible'&&
+    !document.querySelector('dialog[open]');
+}
+function scheduleComicWarm(){
+  if(!nativeAndroid||!comicActive()||!state.autoOcr||nativeWarmDone||nativeWarmRunning||nativeWarmTimer||bookLanguage(state.book.language)!=='en')return;
+  const plugin=nativeComicPlugin();if(!plugin||typeof plugin.warm!=='function')return;
+  nativeWarmTimer=setTimeout(async()=>{
+    nativeWarmTimer=null;
+    if(!comicActive()||!nativeIdleReady())return;
+    nativeWarmRunning=true;
+    try{await plugin.warm();nativeWarmDone=true;}catch{/* A tap can initialize the engine later. */}
+    finally{nativeWarmRunning=false;}
+  },1250);
+}
+function resumeNativePreScan(){
+  if(!nativeAndroid||!state.autoOcr||!state.book)return;
+  if(comicActive())scheduleComicWarm();else scheduleNext();
 }
 
 function progress(book) {
@@ -438,6 +473,7 @@ function progress(book) {
 
 async function go(n,offset=0,tapPoint) {
   quick?.close();
+  nativeTap.clear();
   clearTimeout(pendingScan);
   endRegionSelection();
   const {book, pdf} = state;
@@ -490,7 +526,8 @@ async function go(n,offset=0,tapPoint) {
       if(tall&&!state.data)set('#ocr-status','Tap text or scan a speech bubble. Full scans may take longer.');
       const needsUpdate = row?.active === 'ocr' && (legacyComicOcr(book, row.ocr) ||
         needsComicRefresh(row.ocr));
-      if (!tall && !tapPoint && (!row || needsUpdate) && state.autoOcr) void recognize(n, false, needsUpdate);
+      if(nativeAndroid){if(!tall&&!tapPoint)scheduleNext();}
+      else if (!tall && !tapPoint && (!row || needsUpdate) && state.autoOcr) void recognize(n, false, needsUpdate);
       else if(!tall&&!tapPoint)scheduleNext();
     }),
     (state.navigation = state.navigation.catch(() => {}).then(async () => {
@@ -524,6 +561,29 @@ async function go(n,offset=0,tapPoint) {
 function scheduleNext() {
   clearTimeout(state.prefetch);
   const n = state.page + 1, book = state.book;
+  if(nativeAndroid){
+    if(comicActive()||state.tallCurrent||!state.autoOcr||!book)return;
+    const page=state.page,pdf=state.pdf,ticket=++nativeIdleEpoch;
+    const ready=()=>ticket===nativeIdleEpoch&&nativeIdleReady()&&!comicActive()&&state.page===page&&state.pdf===pdf;
+    state.prefetch=setTimeout(async()=>{
+      try{
+        for(const target of [page,page+1]){
+          if(target>book.pages||!ready())return;
+          const key=book.key+':'+target;if(nativeIdleAttempts.has(key))continue;
+          const row=await get('pages',[book.key,target]);
+          const stale=row?.active==='ocr'&&(legacyComicOcr(book,row.ocr)||needsComicRefresh(row.ocr));
+          if(!ready())return;
+          if((row&&!stale)||(target===page&&state.selected))continue;
+          const pg=await pdf.getPage(target);if(!ready())return;
+          if(isTallPage(pg.getViewport({scale:1})))continue;
+          nativeIdleAttempts.add(key);
+          void recognize(target,true,Boolean(stale),undefined,undefined,undefined,key);
+          return;
+        }
+      }catch{/* A tap will still recognize the selected text. */}
+    },3000);
+    return;
+  }
   if (comicActive() || state.tallCurrent || !state.autoOcr || !book || n > book.pages) return;
   state.prefetch = setTimeout(async () => {
     try {
@@ -534,7 +594,7 @@ function scheduleNext() {
   }, 3000);
 }
 
-async function recognize(n, background = false, force = false, region, ocrOverride, tapPoint) {
+async function recognize(n, background = false, force = false, region, ocrOverride, tapPoint, attemptKey) {
   if (!state.book || !state.pdf || state.ocr?.n === n && !force) return;
   // Repeated taps on a slow phone should not restart the same running scan.
   const priorTap=state.ocr?.tapPoint;
@@ -543,7 +603,7 @@ async function recognize(n, background = false, force = false, region, ocrOverri
   stopOcr();
   const {book, pdf, data: previous} = state;
   if(tapPoint)warmOnlineTranslation(); // overlap connection setup with local OCR
-  const job = state.ocr = {n, tapPoint};
+  const job = state.ocr = {n, tapPoint, automatic:Boolean(attemptKey),attemptKey};
   const active = () => state.ocr === job && state.book?.key === book.key;
   if (!background) {
     set('#ocr-status', 'Scanning page…');
@@ -612,12 +672,15 @@ async function recognize(n, background = false, force = false, region, ocrOverri
     if (active()) {
       state.ocr = null;
       if (!background) set('#process', state.data ? 'Rescan page' : 'Scan page');
+      if(job.automatic)scheduleNext();
     }
   }
 }
 
 async function openBook(id) {
   quick?.close();
+  nativeTap.clear();
+  pauseNativePreScan();nativeIdleAttempts.clear();
   if(state.book?.key!==id)translationSession?.clear();
   await flushComicProgress();
   stopRange();
@@ -842,6 +905,7 @@ async function renderPageTranslation() {
 }
 
 function dialog(id) {
+  if(nativeAndroid){nativeTap.clear();pauseNativePreScan();}
   const box = $(id);
   if (!box.open && box.showModal) box.showModal();
   else if (!box.open) box.setAttribute('open', '');
@@ -849,6 +913,7 @@ function dialog(id) {
 function closeDialog(box) {
   if (box.close) box.close();
   else box.removeAttribute('open');
+  resumeNativePreScan();
 }
 
 function button(label, action) {
@@ -1265,9 +1330,15 @@ function comicFocus(on) {
 on('#comic-exit-focus','click',()=>comicFocus(false));
 function nativeComicTap(e,mode='paragraph'){
   if(!comicActive()||e.target.closest('button'))return;
+  pauseNativePreScan();
   const rect=scroll.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width;
   const frame=e.target.closest('.comic-page')||document.elementFromPoint(e.clientX,e.clientY)?.closest('.comic-page');
-  if(frame){void handle(()=>quick.tap(Number(frame.dataset.page),pointInFrame(frame,e.clientX,e.clientY,viewport?.scale||1),mode));return;}
+  if(frame){
+    const scope=state.book.key+':'+frame.dataset.page;
+    if(!nativeTap.accept(state.nativeTapMode,{scope,x:e.clientX,y:e.clientY,now:performance.now(),long:mode==='word',source:e.pointerType||'mouse'})){resumeNativePreScan();return;}
+    void handle(()=>quick.tap(Number(frame.dataset.page),pointInFrame(frame,e.clientX,e.clientY,viewport?.scale||1),mode));return;
+  }
+  nativeTap.clear();
   if(quick?.visible)quick.close();
   else if(deck.strip||x>=.25&&x<=.75)comicFocus(!document.documentElement.classList.contains('comic-immersive'));
   else if(state.comic.tap&&state.comic.zoom<=1)void handle(()=>stepPage((x>.75?1:-1)*(state.rtlPages?-1:1)));
@@ -1602,8 +1673,19 @@ on('#appearance-mode','change',e=>{const mode=e.target.value;void handle(()=>set
 for(const button of $$('.theme-card'))button.addEventListener('click',()=>void handle(()=>setAppearance({palette:button.dataset.palette})));
 systemColor.addEventListener('change',()=>{if(appearance.mode==='system')applyAppearance(appearance,systemColor.matches);});
 on('#settings-library','click',()=>{closeDialog($('#preferences'));void handle(async()=>{await library();dialog('#library');});});
+on('#native-translate-tap','change',e=>{
+  if(!nativeAndroid)return;
+  state.nativeTapMode=nativeTapPreference(e.currentTarget.value);nativeTap.clear();
+  void handle(()=>put('prefs',{key:'nativeComicTapGesture',value:state.nativeTapMode}));
+});
 on('#auto-ocr','change', e => handle(async () => {
   state.autoOcr = e.target.checked;
+  if(nativeAndroid){
+    pauseNativePreScan();nativeIdleAttempts.clear();
+    await put('prefs',{key:'autoOCR',value:state.autoOcr});
+    if(state.autoOcr)resumeNativePreScan();
+    return;
+  }
   await put('prefs', {key:'autoOCR',value:state.autoOcr});
   if (!state.autoOcr) {
     stopOcr();
@@ -1647,24 +1729,31 @@ window.addEventListener('keydown', e => {
 let touch, lastTap, pendingScan, suppressClick = 0;
 on('#scroll','pointerdown', e => {
   clearTimeout(pendingScan);
+  if(nativeAndroid)pauseNativePreScan();
   if (e.pointerType !== 'touch') { lastTap = null; return; }
-  if (touch) { touch.multi = true; return; }
-  touch = {id:e.pointerId,x:e.clientX,y:e.clientY,multi:false,t:performance.now()};
+  if (touch) { touch.multi = true;nativeTap.clear();return; }
+  touch = {id:e.pointerId,x:e.clientX,y:e.clientY,multi:false,moved:false,t:performance.now()};
 });
-on('#scroll','pointercancel', e => { if (touch?.id === e.pointerId) touch = null; });
+on('#scroll','pointermove',e=>{
+  if(nativeAndroid&&touch?.id===e.pointerId&&Math.hypot(e.clientX-touch.x,e.clientY-touch.y)>12){touch.moved=true;nativeTap.clear();}
+});
+on('#scroll','pointercancel', e => { if (touch?.id === e.pointerId) touch = null;if(nativeAndroid){nativeTap.clear();resumeNativePreScan();} });
+scroll.addEventListener('scroll',()=>{
+  if(nativeAndroid){nativeTap.clear();pauseNativePreScan();resumeNativePreScan();}
+},{passive:true});
 on('#scroll','pointerup', e => {
   if (e.pointerType !== 'touch' || touch?.id !== e.pointerId) return;
   const start = touch;
   touch = null;
-  if (start.multi) { suppressClick = performance.now() + 400; return; }
+  if (start.multi) { suppressClick = performance.now() + 400;nativeTap.clear();resumeNativePreScan();return; }
   const dx = e.clientX - start.x, dy = e.clientY - start.y;
   if ((!comicActive()||!deck.strip) && Math.abs(dx) > 85 && Math.abs(dx) > 2.4 * Math.abs(dy) && (comicActive()?state.comic.zoom:state.zoom) <= 1 &&
       scroll.scrollWidth <= scroll.clientWidth + 3 && (window.visualViewport?.scale || 1) <= 1.03) {
-    suppressClick = performance.now() + 400;
+    suppressClick = performance.now() + 400;nativeTap.clear();
     handle(() => stepPage((dx < 0 ? 1 : -1) * (state.rtlPages ? -1 : 1)));
     return;
   }
-  if (Math.hypot(dx,dy) > 12) { suppressClick = performance.now() + 250; return; }
+  if (Math.hypot(dx,dy)>12||(nativeAndroid&&start.moved)) { suppressClick=performance.now()+250;nativeTap.clear();resumeNativePreScan();return; }
   const now = performance.now();
   if(nativeAndroid&&comicActive()){
     // Each completed deliberate touch is handled independently; the synthetic
@@ -1673,8 +1762,9 @@ on('#scroll','pointerup', e => {
       suppressClick=now+650;
       nativeComicTap(e,now-start.t>=500?'word':'paragraph');
     }
-    lastTap=null;return;
+    lastTap=null;resumeNativePreScan();return;
   }
+  resumeNativePreScan();
   if (lastTap && now - lastTap.t < 290 && Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y) < 34) {
     lastTap = null;
     suppressClick = now + 450;
@@ -1731,8 +1821,9 @@ if(nativeAndroid){
   document.addEventListener('visibilitychange',()=>{
     if(document.visibilityState==='hidden'){
       quick?.close();translationSession?.clear();translationConnection?.reset();
+      nativeTap.clear();pauseNativePreScan();
       void flushComicProgress().catch(()=>{});
-    }else warmOnlineTranslation();
+    }else {warmOnlineTranslation();resumeNativePreScan();}
   });
 }
 window.addEventListener('online',()=>{connection();warmOnlineTranslation();});
@@ -1792,7 +1883,7 @@ await handle(async () => {
   setInterface((await get('prefs','interfaceLanguage'))?.value || 'en');
   rangeLabel(minimized);
   if(installStatusKey)setInstallStatus(installStatusKey);
-  const [active, dark, ocr, books, target, tapTranslation, direction, savedAppearance] = await Promise.all([get('prefs','active'), get('prefs','dark'), get('prefs','autoOCR'), all('books'), get('prefs','translationTarget'), get('prefs','tapTranslation'), get('prefs','rtlPages'), get('prefs','appearance')]);
+  const [active, dark, ocr, books, target, tapTranslation, direction, savedAppearance, gesture] = await Promise.all([get('prefs','active'), get('prefs','dark'), get('prefs','autoOCR'), all('books'), get('prefs','translationTarget'), get('prefs','tapTranslation'), get('prefs','rtlPages'), get('prefs','appearance'),nativeAndroid?get('prefs','nativeComicTapGesture'):null]);
   const previous = tapTranslation?.value;
   // Earlier development previews automatically stored false. An explicit choice in
   // this independent setting is preserved; the new default is tap-to-translate.
@@ -1800,8 +1891,13 @@ await handle(async () => {
   $('#save-offline-translations').checked = state.saveOffline = previous?.schema === 2 && previous.saveOffline === true;
   state.defaultRtl=direction?.value===true;readingDirection(state.defaultRtl);
   state.defaultTarget = state.target = targetLanguage(tapTranslation?.value?.target ?? target?.value ?? 'en');
-  state.autoOcr = ocr?.value ?? !nativeAndroid;
+  state.autoOcr = nativeAndroid?automaticOcrPreference(ocr?.value):ocr?.value??true;
   $('#auto-ocr').checked = state.autoOcr;
+  if(nativeAndroid){
+    state.nativeTapMode=nativeTapPreference(gesture?.value);
+    $('#native-translate-tap').value=state.nativeTapMode;
+    show('#native-gesture-settings');show('#native-auto-ocr-help');show('#auto-ocr-help',false);
+  }
   appearance=applyAppearance(appearanceSettings(savedAppearance?.value,dark?.value),systemColor.matches);
   const book = books.find(row => row.key === active?.value) || books.sort((a,b) => b.updated-a.updated)[0];
   if (book) await openBook(book.key);

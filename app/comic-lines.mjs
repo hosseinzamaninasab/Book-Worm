@@ -162,11 +162,15 @@ export function detectLines(canvas, {x,y,w,h}, pad, {isolated=false}={}) {
 export function missedLines(regions, groups) {
   const words=groups.flatMap(g=>g.words);
   return regions.filter(({x,y,w,h})=>{
-    const mid=y+h/2;
-    const known=words.filter(a=>a[2]<=mid && a[2]+a[4]>=mid && a[1]<x+w && a[1]+a[3]>x);
-    return !known.length || Math.min(...known.map(a=>a[1]))>x+.15*w ||
-      Math.max(...known.map(a=>a[1]+a[3]))<x+.85*w ||
-      known.reduce((sum,a)=>sum+a[3],0)<.65*w;
+    const known=words.filter(a=>Math.min(a[2]+a[4],y+h)-Math.max(a[2],y)>=.45*Math.min(a[4],h)&&a[1]<x+w&&a[1]+a[3]>x);
+    if(!known.length)return true;
+    // The projected row includes normal whitespace and margin. A sum of
+    // word widths is not a completeness measure (wide tracking/italic fonts
+    // produce real, correctly recognized gaps). Bound actual uncovered runs.
+    const runs=known.map(a=>[Math.max(x,a[1]),Math.min(x+w,a[1]+a[3])]).sort((a,b)=>a[0]-b[0]);
+    let last=runs[0][1],maxGap=0;
+    for(const [left,right] of runs.slice(1)){maxGap=Math.max(maxGap,left-last);last=Math.max(last,right);}
+    return runs[0][0]>x+.21*w || last<x+.79*w || maxGap>.32*w;
   }).sort((a,b)=>Number(Boolean(b.short))-Number(Boolean(a.short)));
 }
 

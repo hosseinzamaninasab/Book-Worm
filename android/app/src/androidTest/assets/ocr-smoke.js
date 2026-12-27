@@ -142,6 +142,36 @@ window.__bwSmoke=null;
     const durations=extra.map(x=>x.ms).sort((a,b)=>a-b);
     const extraStats={count:extra.length,complete:extraComplete,neighbor:extraNeighbor,median:durations[Math.floor(durations.length/2)],p95:durations[Math.ceil(.95*durations.length)-1]};
 
+    // Actual raster recognition across font styles, including real leading
+    // zeros so DID correction cannot rely on a hard-coded numeric mapping.
+    const fontCases=[];
+    const fonts=['bold 32px sans-serif','italic bold 32px sans-serif','bold 32px serif',
+      'italic bold 32px serif','bold 30px monospace','italic bold 30px monospace'];
+    for(const [index,font] of fonts.entries())for(const numeric of [false,true]){
+      const center=index%2?540:260,dark=index%3===0,headline=numeric?'LEVEL 010':'DID YOU SEE?';
+      const expected=headline+' KEEP WATCH MOVE NOW!';
+      const sample={pageNumber:1,getViewport:({scale})=>({width:800*scale,height:15000*scale}),
+        render:({canvasContext:c,viewport:v,transform})=>{
+          c.save();c.translate(transform?.[4]||0,transform?.[5]||0);c.scale(v.width/800,v.height/15000);
+          c.fillStyle='#777';c.fillRect(0,0,800,15000);c.fillStyle=dark?'#080808':'#fefefe';
+          c.beginPath();c.ellipse(center,7510,192,118,0,0,Math.PI*2);c.fill();
+          c.save();c.translate(center,7510);if(index%5===0)c.rotate(.038);
+          c.fillStyle=dark?'#fff':'#111';c.textAlign='center';c.font=font;
+          c.fillText(headline,0,-37);c.fillText('KEEP WATCH',0,4);c.fillText('MOVE NOW!',0,45);c.restore();
+          c.restore();return {promise:Promise.resolve(),cancel(){}};
+        }};
+      const point={x:center/800,y:7502/15000,width:390,height:390*15000/800,scale:1},begin=performance.now();
+      try{
+        const result=await ocrJob(sample,()=>{},'en-comic',scanAround(point,false,true),point).promise;
+        const hit=nearestBubble(result,point,'en-comic');
+        const text=hit?result.groups[hit.g].words.map(w=>w[0]).join(' '):'';
+        fontCases.push({font,numeric,text,expected,complete:text.toUpperCase()===expected,
+          critical:numeric?/\b010\b/.test(text):/\bDID\b/i.test(text),ms:Math.round(performance.now()-begin)});
+      }catch(e){fontCases.push({font,numeric,expected,text:'',complete:false,critical:false,error:String(e)});}
+    }
+    const fontStats={count:fontCases.length,complete:fontCases.filter(x=>x.complete).length,
+      letters:fontCases.filter(x=>!x.numeric&&x.critical).length,numbers:fontCases.filter(x=>x.numeric&&x.critical).length};
+
     // The actual mobile app must override Android's green popup; exercise the
     // real select, all selectable palettes, and the navigation button location.
     const settings=document.querySelector('#settings');settings.click();
@@ -178,14 +208,16 @@ window.__bwSmoke=null;
     const persianStart=performance.now(),fa=await ocrJob(pageFor,()=>{},'fa').promise;
     const faText=fa.groups.flatMap(g=>g.words.map(w=>w[0])).join(' ');
     const stats=nativeOcrStats();releaseNativeOcr();
-    window.__bwSmokeText=JSON.stringify({openMs,reads,baseline,fiveReads,fiveComplete,extraStats,extra,themes,changeWorks,backLocated,cacheWorks,coldTranslationMs,repeatedTranslationMs,persian:faText,persianMs:Math.round(performance.now()-persianStart),beforePersian,stats});
-    window.__bwSmoke=Boolean(info.version==='2.3.0-beta.5' && staged.written===3 && model.ok &&
+    const defaultAutoOcr=document.querySelector('#auto-ocr').checked;
+    const nativeWarm=await globalThis.Capacitor.Plugins.ComicOcrNative.warm().then(()=>true,()=>false);
+    window.__bwSmokeText=JSON.stringify({fiveComplete,extraStats,fontStats,defaultAutoOcr,nativeWarm,openMs,baseline:baseline.map(({expected,selected,ms})=>({expected,selected,ms})),reads:reads.map(({expected,selected,ms})=>({expected,selected,ms})),fiveReads:fiveReads.map(({zoom,y,selected,ms})=>({zoom,y,selected,ms})),themes,changeWorks,backLocated,cacheWorks,coldTranslationMs,repeatedTranslationMs,persian:faText,persianMs:Math.round(performance.now()-persianStart),beforePersian,stats,fontCases,extra});
+    window.__bwSmoke=Boolean(info.version==='2.3.0-beta.6' && staged.written===3 && model.ok &&
       isSecureContext && cacheWorks && stored.value==='ok' && !navigator.serviceWorker?.controller &&
       size.width===800 && size.height===15000 &&
       /HELLO WORLD/i.test(reads[0].selected) && /I['’]M READY NOW/i.test(reads[1].selected) &&
       !/GO/i.test(reads[1].selected) && /ANOTHER LEVEL/i.test(reads[2].selected) &&
-      /WAIT FOR ME THE DOOR IS OPEN NOW/i.test(reads[3].selected) && reads[3].method==='eng-comic-ocr-v9' && reads[3].stats.isolated &&
-      reads.slice(0,3).filter(r=>r.method==='eng-comic-ocr-v9').length>=2 && fiveComplete && extraComplete>=24 && extraNeighbor===0 && themes.every(Boolean) && changeWorks && backLocated &&
+      /WAIT FOR ME THE DOOR IS OPEN NOW/i.test(reads[3].selected) && reads[3].method==='eng-comic-ocr-v10' && reads[3].stats.isolated &&
+      reads.slice(0,3).filter(r=>r.method==='eng-comic-ocr-v10').length>=2 && fiveComplete && extraComplete>=24 && extraNeighbor===0 && fontStats.complete>=10 && fontStats.letters===6 && fontStats.numbers===6 && defaultAutoOcr && nativeWarm && themes.every(Boolean) && changeWorks && backLocated &&
       faText.includes('سلام') && beforePersian.created===1 && beforePersian.reused===2);
   }catch(e){window.__bwSmoke=false;window.__bwSmokeError=String(e);}
   finally{if(pdf)await pdf.destroy().catch(()=>{});}

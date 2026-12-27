@@ -1,11 +1,11 @@
 import {nearestBubble} from './hit-test.mjs';
-import {comicOrderedWords,joinComicParagraphs,reconcileComicReadings} from './comic-ocr.mjs';
+import {comicOrderedWords,joinComicParagraphs,reconcileComicReadings,numericReadingConflict} from './comic-ocr.mjs';
 import {detectLines,missedLines,suspectLines} from './comic-lines.mjs';
 
 /** Find a closed, light or dark speech balloon containing or adjoining a tap.
  * No document data leaves the device. Pixels outside the balloon are masked.
  * A component touching the crop edge is not a safely isolated balloon. */
-export function locateBubble(rgba, width, height, tx, ty) {
+export function locateBubble(rgba, width, height, tx, ty, strict=false) {
   const size=width*height, luma=new Uint8Array(size);
   for(let i=0;i<size;i++)luma[i]=(rgba[4*i]*3+rgba[4*i+1]*6+rgba[4*i+2])/10;
   const stack=new Int32Array(size), seen=new Uint8Array(size);
@@ -16,9 +16,9 @@ export function locateBubble(rgba, width, height, tx, ty) {
   for(const [sx,sy] of seeds) {
     const x=Math.round(sx),y=Math.round(sy);
     if(x<1||y<1||x>=width-1||y>=height-1)continue;
-    const start=y*width+x, dark=luma[start]<70;
-    if(!dark&&luma[start]<185||seen[start])continue;
-    const qualifies=i=>dark?luma[i]<90:luma[i]>175;
+    const start=y*width+x, dark=luma[start]<(strict?54:70);
+    if(!dark&&luma[start]<(strict?215:185)||seen[start])continue;
+    const qualifies=i=>dark?luma[i]<(strict?65:90):luma[i]>(strict?205:175);
     seen[start]=1;stack[0]=start;
     let end=1,count=0,left=width,right=0,top=height,bottom=0;
     const rowLeft=new Int32Array(height).fill(width),rowRight=new Int32Array(height).fill(-1);
@@ -63,8 +63,17 @@ export function locateBubble(rgba, width, height, tx, ty) {
     }
     candidates.push({left,top,right:right+1,bottom:bottom+1,dark,inside,score:end});
   }
-  return {mask:candidates.sort((a,b)=>b.score-a.score)[0]||null,
+  const result={mask:candidates.sort((a,b)=>b.score-a.score)[0]||null,
     clipped:clipped.sort((a,b)=>b.score-a.score)[0]?.edges||null};
+  // Thin antialiased outlines may leak at the ordinary threshold into a
+  // similarly colored neighboring panel. Try a stricter threshold once
+  // before spending the wider-crop retry. A truly open component remains
+  // open; the fallback still needs a bounded shape around the user's tap.
+  if(!strict&&!result.mask){
+    const alternate=locateBubble(rgba,width,height,tx,ty,true);
+    if(alternate.mask)return alternate;
+  }
+  return result;
 }
 
 export function bubbleMask(rgba,width,height,tx,ty){
@@ -203,6 +212,55 @@ function punctuation(words,aspect){
   return out;
 }
 
+/** A short mixed alpha/digit token or an uncertain digit group in a dialogue
+ * is a *reason to remeasure*, not a spelling substitution. This independent
+ * row construction preserves the surrounding words even when edge/glyph
+ * projection fragments a highly stylized italic row. */
+export function numericReviewRows(group,area,aspect){
+  const words=group?.words||[];
+  if(!words.some(a=>/[A-Za-z]/.test(a[0])))return [];
+  const numeric=words.filter(a=>/\d/.test(a[0])&&a[5]<=90&&(
+    /[A-Za-z]/.test(a[0])||/^0\d/.test(a[0])||a[5]<84));
+  if(!numeric.length)return [];
+  const lines=[];
+  for(const a of words){const cy=a[2]+a[4]/2;if(!lines.some(l=>Math.abs(l.cy-cy)<.50*Math.max(l.h,a[4])))lines.push({cy,h:a[4]});}
+  // When the whole short dialogue is available, use it for the two
+  // context-preserving rereads. This can repair other nearby stylized
+  // glyphs and avoids wasting separate passes on fragments of one line.
+  if(lines.length>=2&&lines.length<=8){
+    const heights=words.map(a=>a[4]).sort((a,b)=>a-b),lh=heights[Math.floor(heights.length/2)];
+    const top=Math.min(...words.map(a=>a[2])),bottom=Math.max(...words.map(a=>a[2]+a[4]));
+    const left=Math.min(...words.map(a=>a[1])),right=Math.max(...words.map(a=>a[1]+a[3]));
+    if(bottom-top<lh*12){
+      const x=Math.max(area.x,left-.36*lh*aspect),y=Math.max(area.y,top-.24*lh);
+      const w=Math.min(area.x+area.w,right+.36*lh*aspect)-x,h=Math.min(area.y+area.h,bottom+.28*lh)-y;
+      if(w>0&&h>0)return [{x,y,w,h,numeric:true,block:true}];
+    }
+  }
+  const rows=[];
+  for(const token of numeric.sort((a,b)=>a[5]-b[5])){
+    const cy=token[2]+token[4]/2;
+    if(rows.some(r=>cy>=r.y&&cy<=r.y+r.h))continue;
+    const line=words.filter(a=>Math.abs(a[2]+a[4]/2-cy)<.50*Math.max(a[4],token[4]));
+    const top=Math.min(...line.map(a=>a[2])),bottom=Math.max(...line.map(a=>a[2]+a[4]));
+    const lh=bottom-top,left=Math.min(...line.map(a=>a[1])),right=Math.max(...line.map(a=>a[1]+a[3]));
+    const x=Math.max(area.x,left-.32*lh*aspect),y=Math.max(area.y,top-.14*lh);
+    const w=Math.min(area.x+area.w,right+.32*lh*aspect)-x,h=Math.min(area.y+area.h,bottom+.17*lh)-y;
+    if(w>0&&h>0)rows.push({x,y,w,h,numeric:true});
+  }
+  return rows;
+}
+
+/** Undo a forward italic slant in a second OCR view; map each measured word
+ * back into the original raster, keeping geometry stable for highlighting. */
+export function unshearWords(words,shear,pad){
+  if(!shear)return words;
+  return words.map(word=>{
+    const shift=shear*((word.y0+word.y1)/2-pad);
+    return {...word,x0:word.x0-shift,x1:word.x1-shift};
+  });
+}
+
 export async function scanNativeComic(pg,region,tapPoint,plugin,check,assignRender,onProgress){
   lastStats=null;
   const began=performance.now(),base=pg.getViewport({scale:1}),pageAspect=base.height/base.width;
@@ -312,7 +370,7 @@ export async function scanNativeComic(pg,region,tapPoint,plugin,check,assignRend
       const ordered=punctuation(words,pageAspect);
       return ordered.length?[{kind:'paragraph',words:ordered,...(geometry?.bands.length&&{bubble:geometry})}]:[];
     };
-    let groups=grouped(primary),data={page:pg.pageNumber,method:'eng-comic-ocr-v9',groups};
+    let groups=grouped(primary),data={page:pg.pageNumber,method:'eng-comic-ocr-v10',groups};
     let hit=nearestBubble(data,tapPoint,'en-comic'),selected=hit&&groups[hit.g];
     const edges=!mask&&edgeFor(selected,crop);
     if(edges&&!expanded&&canRead()){
@@ -334,23 +392,41 @@ export async function scanNativeComic(pg,region,tapPoint,plugin,check,assignRend
     const alternatives=[];
     let merged={words:primary,disagreements:0,corrected:0};
     const refresh=()=>{merged=reconcileComicReadings(primary,alternatives);groups=grouped(merged.words);};
-    const readRow=async(row,binary=false)=>{
+    const readRow=async(row,binary=false,shear=0)=>{
       if(!canRead())return [];
         const sw=image.canvas.width-2*pad,sh=image.canvas.height-2*pad;
         const x=pad+(row.x-area.x)/area.w*sw,y=pad+(row.y-area.y)/area.h*sh;
         const w=row.w/area.w*sw,h=row.h/area.h*sh;
         if(!(w>0&&h>0))return [];
-        const factor=Math.min(2.6,1300/Math.max(w,h)),rp=14;
-        const line=make(Math.ceil(w*factor)+2*rp,Math.ceil(h*factor)+2*rp);
+        const factor=Math.min(2.6,1300/Math.max(w+shear*h,h)),rp=14;
+        const rw=Math.ceil(w*factor),rh=Math.ceil(h*factor);
+        const line=make(rw+2*rp+Math.ceil(shear*rh),rh+2*rp);
         try{
           line.ctx.fillStyle='#fff';line.ctx.fillRect(0,0,line.canvas.width,line.canvas.height);
-          line.ctx.drawImage(image.canvas,x,y,w,h,rp,rp,line.canvas.width-2*rp,line.canvas.height-2*rp);
+          line.ctx.save();
+          line.ctx.transform(1,0,shear,1,rp,rp);
+          line.ctx.drawImage(image.canvas,x,y,w,h,0,0,rw,rh);
+          line.ctx.restore();
           polarityContrast(line.ctx,line.canvas.width,line.canvas.height,binary);
-          return normalizedWords(await recognize(line,7),row,line.canvas.width,line.canvas.height,rp).filter(inside);
+          const recognized=await recognize(line,row.block?6:7);
+          return normalizedWords(unshearWords(recognized,shear,rp),row,rw+2*rp,rh+2*rp,rp).filter(inside);
         }finally{release(line);}
     };
+    // A numeric/letter confusion must not be starved by speculative artwork
+    // line rescans. Two distinctly deskewed grayscale measurements retain
+    // the original characters unless both independently support a stronger
+    // reading. Keep the global time/pass/render limits unchanged.
+    const numericRows=numericReviewRows(selected,area,pageAspect);
+    const reviewed=[];
+    for(const row of numericRows){
+      if(!canRead())break;
+      alternatives.push(await readRow(row,false,.18));refresh();
+      if(canRead()){alternatives.push(await readRow(row,false,.26));refresh();}
+      reviewed.push(row);
+      if(reviewed.length>=1)break; // reserve passes for genuinely missing rows
+    }
     const missing=missedLines(relevant,groups);
-    const suspicious=suspectLines(relevant,groups).filter(row=>!missing.some(m=>Math.abs(m.y-row.y)<1e-8&&Math.abs(m.x-row.x)<1e-8));
+    const suspicious=suspectLines(relevant,groups).filter(row=>!missing.some(m=>Math.abs(m.y-row.y)<1e-8&&Math.abs(m.x-row.x)<1e-8)&&!reviewed.some(r=>Math.min(r.y+r.h,row.y+row.h)-Math.max(r.y,row.y)>.55*Math.min(r.h,row.h)&&Math.min(r.x+r.w,row.x+row.w)-Math.max(r.x,row.x)>.55*Math.min(r.w,row.w)));
     for(const row of [...missing,...suspicious]){
       if(!canRead())break;
       const result=await readRow(row);
@@ -358,7 +434,7 @@ export async function scanNativeComic(pg,region,tapPoint,plugin,check,assignRend
       // A short low-confidence rescue or conflicting numeric token needs a
       // genuinely independent binary reading before promotion.
       const old=primary.filter(a=>a[2]<row.y+row.h&&a[2]+a[4]>row.y&&a[1]<row.x+row.w&&a[1]+a[3]>row.x);
-      const numericConflict=result.some(a=>old.some(b=>Math.abs(a[1]-b[1])<Math.max(a[3],b[3])*.55&&/\d/.test(a[0])!==/\d/.test(b[0])));
+      const numericConflict=result.some(a=>old.some(b=>Math.abs(a[1]-b[1])<Math.max(a[3],b[3])*.55&&numericReadingConflict(a,b)));
       const stillMissing=missedLines([row],groups).length;
       if(canRead()&&(numericConflict||stillMissing||result.some(a=>a[5]<72))){
         alternatives.push(await readRow(row,true));refresh();
@@ -372,7 +448,7 @@ export async function scanNativeComic(pg,region,tapPoint,plugin,check,assignRend
         alternatives.push(normalizedWords(await recognize(alternate,mask?6:11),area,alternate.canvas.width,alternate.canvas.height,pad).filter(inside));refresh();
       }finally{release(alternate);}
     }
-    data={page:pg.pageNumber,method:'eng-comic-ocr-v9',groups};
+    data={page:pg.pageNumber,method:'eng-comic-ocr-v10',groups};
     hit=nearestBubble(data,tapPoint,'en-comic');selected=hit&&groups[hit.g];
     const missingRows=missedLines(relevant,groups).length,uncertainWords=selected?.words.filter(a=>a[5]<75).length||0;
     const clipped=!mask&&Boolean(located.clipped||edgeFor(selected,crop));
