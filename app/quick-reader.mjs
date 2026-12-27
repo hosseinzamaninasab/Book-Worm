@@ -2,7 +2,6 @@ import {nearestWord,nearestBubble,scanAround} from './hit-test.mjs';
 import {bookLanguage,bookOcr,translationSource} from './languages.mjs';
 import {selection,lookup} from './translation.mjs';
 import {translateOnline,requestParts} from './online.mjs';
-import {ocrJob,nativeText} from './pdf.mjs';
 import {checkPage} from './packages.mjs';
 import {get,change} from './storage.mjs';
 
@@ -261,6 +260,7 @@ export class QuickReader {
       c.timing.lookupMs=Math.round(performance.now()-cachedAt);
       if(force||!hit||!freshBubble(data,hit)){
         const start=performance.now(),pg=await c.pdf.getPage(n);if(!this.currentFor(c))return;
+        const {nativeText,ocrJob}=await import('./pdf.mjs');if(!this.currentFor(c))return;
         if(!force&&!data){
           const native=await nativeText(pg,bookOcr(c.book.language)).catch(()=>null);
           if(native&&hitFor(native)){

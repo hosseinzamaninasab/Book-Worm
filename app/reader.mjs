@@ -1263,21 +1263,35 @@ function comicFocus(on) {
   if(on)scroll.focus({preventScroll:true});
 }
 on('#comic-exit-focus','click',()=>comicFocus(false));
+function nativeComicTap(e,mode='paragraph'){
+  if(!comicActive()||e.target.closest('button'))return;
+  const rect=scroll.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width;
+  const frame=e.target.closest('.comic-page')||document.elementFromPoint(e.clientX,e.clientY)?.closest('.comic-page');
+  if(frame){void handle(()=>quick.tap(Number(frame.dataset.page),pointInFrame(frame,e.clientX,e.clientY,viewport?.scale||1),mode));return;}
+  if(quick?.visible)quick.close();
+  else if(deck.strip||x>=.25&&x<=.75)comicFocus(!document.documentElement.classList.contains('comic-immersive'));
+  else if(state.comic.tap&&state.comic.zoom<=1)void handle(()=>stepPage((x>.75?1:-1)*(state.rtlPages?-1:1)));
+}
 on('#comic-deck','click',e=>{
-  if(!comicActive()||e.target.closest('button')||performance.now()<suppressClick)return;
+  if(!comicActive()||e.target.closest('button'))return;
+  if(nativeAndroid){
+    // Native touch is dispatched on pointerup. Ignore only its compatibility
+    // click, not a second deliberate tap after a word long press.
+    if(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||performance.now()<suppressClick)return;
+    nativeComicTap(e);return;
+  }
+  if(performance.now()<suppressClick)return;
   const rect=scroll.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width;
   if(!nativeAndroid&&document.documentElement.classList.contains('comic-immersive')&&(deck.strip||(x>=.25&&x<=.75))){comicFocus(false);return;}
   const frame=e.target.closest('.comic-page');
   // A bubble near an image edge is still text, not a navigation gesture.
   // Optional edge taps work in the outer margins; swipe/arrow still turn pages.
   if(!frame){
-    if(nativeAndroid){if(quick?.visible)quick.close();else if(deck.strip||x>=.25&&x<=.75)comicFocus(!document.documentElement.classList.contains('comic-immersive'));else if(state.comic.tap&&state.comic.zoom<=1)void handle(()=>stepPage((x>.75?1:-1)*(state.rtlPages?-1:1)));return;}
     if(!deck.strip&&state.comic.tap&&state.comic.zoom<=1&&(x<.25||x>.75))
       void handle(()=>stepPage((x>.75?1:-1)*(state.rtlPages?-1:1)));
     return;
   }
   const r=frame.getBoundingClientRect();
-  if(nativeAndroid){void handle(()=>quick.tap(Number(frame.dataset.page),pointInFrame(frame,e.clientX,e.clientY,viewport?.scale||1),'paragraph'));return;}
   const point={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};
   const offset=normalizedOffset(point.y-Math.min(.12,scroll.clientHeight/(r.height*2)));
   clearTimeout(pendingScan);
@@ -1653,11 +1667,12 @@ on('#scroll','pointerup', e => {
   if (Math.hypot(dx,dy) > 12) { suppressClick = performance.now() + 250; return; }
   const now = performance.now();
   if(nativeAndroid&&comicActive()){
-    if(now-start.t>=500){
-      const frame=e.target.closest('.comic-page')||document.elementFromPoint(e.clientX,e.clientY)?.closest('.comic-page');
-      if(frame){suppressClick=now+650;void handle(()=>quick.tap(Number(frame.dataset.page),pointInFrame(frame,e.clientX,e.clientY,viewport?.scale||1),'word'));return;}
+    // Each completed deliberate touch is handled independently; the synthetic
+    // click is suppressed but never blocks subsequent real touches.
+    if(e.target.closest('#comic-deck')&&!e.target.closest('button')){
+      suppressClick=now+650;
+      nativeComicTap(e,now-start.t>=500?'word':'paragraph');
     }
-    // Repeated short taps on Android are selection, not an accidental zoom.
     lastTap=null;return;
   }
   if (lastTap && now - lastTap.t < 290 && Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y) < 34) {
