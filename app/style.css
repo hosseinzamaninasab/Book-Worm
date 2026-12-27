@@ -470,9 +470,13 @@ html[dir=rtl] .panel,html[dir=rtl] dialog{direction:rtl;text-align:start}
 /* Android-only compact reader return; the browser retains its original layout. */
 :root[data-native-android=true] .head-actions #comic-return{
   position:relative;margin:0;align-self:center;flex:none;width:40px;height:40px;min-width:40px;
-  padding:0;font-size:0;color:var(--accent);border:1px solid var(--line);border-radius:11px;background:var(--wash)
+  padding:0;font-size:0;color:var(--ink);border-color:transparent;border-radius:8px;background:transparent
 }
-:root[data-native-android=true] .head-actions #comic-return::before{content:'↩';font:23px/1 system-ui;margin:auto}
+/* Outline book / return-to-reading icon, same stroke and dimensions as its neighbors. */
+:root[data-native-android=true] .head-actions #comic-return::before{content:'';display:block;width:21px;height:21px;margin:auto;background:currentColor;mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 6c-3-2-6-3-10-2v15c4-1 7 0 10 2 3-2 6-3 10-2V4c-4-1-7 0-10 2Zm0 0v15'/%3E%3C/svg%3E") center/contain no-repeat;}
+:root[data-native-android=true] .head-actions #comic-return:hover{background:transparent}
+:root[data-native-android=true] #comic-exit-focus{top:max(8px,calc(max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px)) + 6px));right:max(8px,calc(max(env(safe-area-inset-right,0px),var(--safe-area-inset-right,0px)) + 6px))}
+:root[data-native-android=true] #scroll,:root[data-native-android=true] #scroll .hit{touch-action:pan-x pan-y}
 @media(max-width:390px){
   :root[data-native-android=true] .topbar{gap:4px}
   :root[data-native-android=true] .head-actions{gap:2px}

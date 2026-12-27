@@ -39,7 +39,7 @@ export class ComicDeck {
     if(!this.active||this.busy)return;
     const size=this.scroll.clientWidth+'x'+this.scroll.clientHeight;
     if(this.viewSize===size)return;
-    if(isAndroidNative()&&this.strip&&this.viewSize?.split('x')[0]===String(this.scroll.clientWidth)){
+    if(isAndroidNative()&&this.strip&&this.settings.fit==='width'&&this.viewSize?.split('x')[0]===String(this.scroll.clientWidth)){
       this.viewSize=size;for(const frame of this.frames.values())frame._tiles?.refresh();this.queueScroll();return;
     }
     const anchor=this.strip?this.anchor():{n:this.page,offset:this.offset};
@@ -97,7 +97,7 @@ export class ComicDeck {
     this.frames.set(n,figure);return figure;
   }
   resizeFrame(frame,base,width,height,strip) {
-    const fit=displaySize(base,width,height,this.settings.fit,this.settings.zoom,strip);
+    const fit=displaySize(base,width,height,this.settings.fit,this.settings.zoom,strip&&!isAndroidNative());
     frame.style.width=fit.width+'px';frame.style.height=fit.height+'px';frame._size=fit;
   }
   stripWidth(){return Math.min(isAndroidNative()?Math.max(120,this.scroll.clientWidth-parseFloat(getComputedStyle(this.scroll).paddingLeft)-parseFloat(getComputedStyle(this.scroll).paddingRight)):this.dimensions().width,880);}

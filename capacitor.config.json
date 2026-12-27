@@ -1,6 +1,6 @@
 {
-  "appId": "io.github.hosseinzamaninasab.bookworm.beta.reader6",
-  "appName": "Book Worm Beta 6",
+  "appId": "io.github.hosseinzamaninasab.bookworm.beta.reader7",
+  "appName": "Book Worm Beta 7",
   "webDir": "work/android-web",
   "server": {
     "hostname": "localhost",
@@ -12,7 +12,7 @@
     "allowMixedContent": false,
     "webContentsDebuggingEnabled": false,
     "backgroundColor": "#01431E",
-    "zoomEnabled": true,
+    "zoomEnabled": false,
     "loggingBehavior": "none",
     "minWebViewVersion": 120
   },

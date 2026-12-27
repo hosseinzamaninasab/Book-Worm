@@ -2,7 +2,14 @@
 
 The Android wrapper is developed only on `feature/android-beta`, based on the verified Book Worm web reader 2.3.0. The stable `main` and GitHub Pages deployment remain independent.
 
-## Beta 6
+## Beta 7
+
+- Fix physical Android touch routing in both comic reading and the Study layout. Single/double tap preferences apply to comic text in either layout; long press remains word selection. Disable native WebView and reader double-tap zoom, including blank areas; explicit zoom controls remain available.
+- The Fit button now resets a zoomed layout to width and toggles width/full-page when already at 100%, including Study on narrow Android screens and continuous strips. Its accessible label describes the next action. The layout dialog retains explicit Fit width and zoom controls.
+- Full screen uses the native Android system-bar controller plus the independent reader layout, rather than WebView browser fullscreen. The on-screen exit button and Android Back restore controls and system bars. The compact return-to-reading icon matches its neighboring outline icons without a tinted button.
+- Version `2.3.0-beta.7` (23007), application ID `io.github.hosseinzamaninasab.bookworm.beta.reader7`. Side-by-side debug install; use Full backup / restore to transfer existing reading data. Stable web app remains independent.
+
+## Beta 6 (previous)
 
 - Configure single- or double-tap dialogue translation (single by default); long press selects a word. When Automatic OCR is enabled, text recognition remains local and does not send anything to MyMemory until the reader selects text. Comic OCR is warmed without running expensive full-page background recognition on very tall pages.
 - If automatic online translation is enabled, readable selected text is translated even when the OCR result is marked incomplete. The card retains the warning and does not permanently auto-save uncertain translations. Explicit correction and retry are available; automatic online translation off still sends no selected text without an explicit request.

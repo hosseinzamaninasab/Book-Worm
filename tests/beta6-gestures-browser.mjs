@@ -78,7 +78,7 @@ try{
  assert.equal(requests.filter(text=>text==='HELLO WORLD').length,1);
  await card.locator('.quick-close').tap();
  // Separate/expired and distant taps do not pair. A subsequent eligible pair does.
- await page.touchscreen.tap(first.x,first.y);await page.waitForTimeout(430);await page.touchscreen.tap(second.x,second.y);await page.waitForTimeout(80);
+ await page.touchscreen.tap(first.x,first.y);await page.waitForTimeout(560);await page.touchscreen.tap(second.x,second.y);await page.waitForTimeout(80);
  assert.equal(await card.isVisible(),false);await page.touchscreen.tap(first.x,first.y);assert.equal(await card.isVisible(),false);
  await page.touchscreen.tap(first.x,first.y);await card.waitFor();await card.locator('.quick-close').tap();
  // Intentional long-press word does not require the double-tap gesture.
@@ -100,5 +100,21 @@ try{
  first=await coords(238);await page.touchscreen.tap(first.x,first.y);await card.waitFor();
  assert.equal(await page.evaluate(()=>window.__testOcrCalls.warm),0,'explicit auto OCR off disables idle preparation');
  assert.equal(await page.evaluate(()=>window.__testOcrCalls.recognize),0,'gesture checks use cached OCR only');
- console.log('Beta 6 gestures: default automatic OCR/idle-only local warm, single and double tap, long press, scroll reset, no accidental text send, persistent settings passed.');
+ await card.locator('.quick-close').tap();
+ // The reported Redmi state was explicitly Study, not the webtoon deck. Test both.
+ await page.locator('#comic-study').tap();
+ await page.locator('#sheet').waitFor({state:'visible'});await page.locator('#sheet[data-page="1"] .hit').first().waitFor({timeout:30000});
+ const dismiss=page.locator('#dismiss');if(await dismiss.isVisible())await dismiss.tap();
+ await settings();await select('double');await closeSettings();
+ await page.locator('#scroll').evaluate(el=>el.scrollTop=0);await page.waitForTimeout(150);
+ const studyCoords=async(y,x=.5)=>page.locator('#sheet').evaluate((f,[y,x])=>{const r=f.getBoundingClientRect();return {x:r.left+r.width*x,y:r.top+r.height*y/15000};},[y,x]);
+ const zoom=()=>page.evaluate(()=>({scale:visualViewport.scale,width:document.querySelector('#sheet').getBoundingClientRect().width,fit:document.querySelector('#fit').textContent,fullscreen:document.documentElement.classList.contains('comic-immersive')}));
+ // Blank double taps must not zoom or enter/exit fullscreen.
+ const blank=await studyCoords(80,.03),before=await zoom();await page.touchscreen.tap(blank.x,blank.y);await page.touchscreen.tap(blank.x,blank.y);await page.waitForTimeout(500);
+ assert.deepEqual(await zoom(),before,'blank double tap is not browser/reader zoom');assert.equal(await page.locator('#layout').evaluate(el=>el.classList.contains('sheet-open')),false);
+ first=await studyCoords(238,.37);await page.touchscreen.tap(first.x,first.y);assert.equal(await page.locator('#layout').evaluate(el=>el.classList.contains('sheet-open')),false,'Study double mode first tap remains inert');
+ await page.touchscreen.tap(first.x,first.y);await page.locator('#layout.sheet-open').waitFor();await page.waitForFunction(()=>document.querySelector('#term').textContent.includes('HELLO'));
+ await dismiss.tap();await settings();await select('single');await closeSettings();await page.locator('#scroll').evaluate(el=>el.scrollTop=0);await page.waitForTimeout(100);
+ second=await studyCoords(503,.37);await page.touchscreen.tap(second.x,second.y);await page.locator('#layout.sheet-open').waitFor();await page.waitForFunction(()=>document.querySelector('#term').textContent.includes('READY'));
+ console.log('Beta 7 gestures: raw touch, single and double tap in webtoon AND Study, long press, no blank double-tap zoom/fullscreen, scroll reset, persistent settings and zero accidental OCR passed.');
 }finally{await context.close();await browser.close();await new Promise(ok=>server.close(ok));}

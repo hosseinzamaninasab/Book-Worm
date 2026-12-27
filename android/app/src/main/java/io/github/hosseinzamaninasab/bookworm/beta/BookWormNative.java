@@ -8,6 +8,9 @@ import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
 import android.util.Base64;
 import androidx.activity.result.ActivityResult;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -86,6 +89,21 @@ public class BookWormNative extends Plugin {
             JSObject out = new JSObject(); out.put("version", pkg.versionName); out.put("packageId", pkg.packageName);
             call.resolve(out);
         } catch (Exception e) { call.reject("Unable to determine the app version."); }
+    }
+
+    @PluginMethod public void setReaderImmersive(PluginCall call) {
+        final boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", false));
+        final Activity activity = getActivity();
+        activity.runOnUiThread(() -> {
+            WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(activity.getWindow(), activity.getWindow().getDecorView());
+            if (enabled) {
+                controller.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                controller.hide(WindowInsetsCompat.Type.systemBars());
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars());
+            }
+            call.resolve();
+        });
     }
 
     @PluginMethod public void beginExport(PluginCall call) {

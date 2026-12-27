@@ -4,11 +4,11 @@ android {
     namespace = "io.github.hosseinzamaninasab.bookworm.beta"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "io.github.hosseinzamaninasab.bookworm.beta.reader6"
+        applicationId "io.github.hosseinzamaninasab.bookworm.beta.reader7"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 23006
-        versionName "2.3.0-beta.6"
+        versionCode 23007
+        versionName "2.3.0-beta.7"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

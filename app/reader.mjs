@@ -7,13 +7,13 @@ import {ComicDeck} from './comic-deck.mjs';
 import {comicPresets, readingSettings, normalizedOffset} from './comic-layout.mjs';
 import {createSpeaker} from './speech.mjs';
 import {isAndroidNative, androidPlugin, saveAndroidExport, createAndroidSpeaker} from './native-android.mjs';
-import {createNativeTapGesture,nativeTapPreference,automaticOcrPreference} from './native-reading-gestures.mjs';
+import {createNativeTapGesture,nativeTapPreference,automaticOcrPreference,installNativeTouchRouter} from './native-reading-gestures.mjs';
 import {nativeComicPlugin} from './native-comic-ocr.mjs';
 import {addLine} from './comic-lines.mjs';
 import {installThemedSelects} from './native-select.mjs';
 import {joinComicParagraphs} from './comic-ocr.mjs';
 import {adjacentWord, nearestWord, nearestBubble, scanAround, selectableWord} from './hit-test.mjs';
-import {QuickReader,pointInFrame,mergeBubbleData,adjustedSelection,withSourceEdit,boundsFor} from './quick-reader.mjs';
+import {QuickReader,pointInFrame,mergeBubbleData,adjustedSelection,withSourceEdit,boundsFor,looksBlank} from './quick-reader.mjs';
 import {refreshNativeSettings} from './native-settings-ui.mjs';
 import {mergeRegion} from './ocr-region.mjs';
 import {bookLanguage, bookOcr, targetLanguage, targetNames, translationId, translationSource} from './languages.mjs';
@@ -43,6 +43,7 @@ const viewport = window.visualViewport;
 const panel = $('#panel');
 let job, minimized=false, comicSaveTimer, comicPending;
 const nativeTap=createNativeTapGesture();
+let nativeTouchRouter=null;
 let nativeIdleEpoch=0,nativeWarmTimer=null,nativeWarmDone=false,nativeWarmRunning=false;
 const nativeIdleAttempts=new Set();
 const state = {
@@ -60,6 +61,7 @@ function warmOnlineTranslation(){
 
 const comicActive = () => state.comic.mode !== 'study' && Boolean(state.book);
 const comicContext=()=>Boolean(state.book&&(comicActive()||state.returnComic||state.book.format==='cbz'||['en-comic','ja-vertical'].includes(state.book.language)));
+const nativeComicGestureActive=()=>nativeAndroid&&comicContext();
 const refreshSettings=()=>void refreshNativeSettings({book:state.book,target:state.target,allowOnline:state.allowOnline,saveOffline:state.saveOffline});
 let quick=null,sourceCorrectButton=null,sourceCorrectionDialog=null;
 if(nativeAndroid){
@@ -73,7 +75,8 @@ if(nativeAndroid){
       await studyReading({n:request.n,offset:request.offset,...(!request.region&&{point:request.point})});
       if(request.region)$('#select-ocr').click();else openPanel();
     }),
-    toggleChrome:()=>comicFocus(!document.documentElement.classList.contains('comic-immersive')),
+    // A missed/blank tap must never change fullscreen or zoom on Android.
+    toggleChrome:()=>{},
     cache:translationSession,warm:warmOnlineTranslation,used:()=>translationConnection?.used(),
     onTiming:value=>{timings.push(value);if(timings.length>100)timings.shift();}
   });
@@ -189,7 +192,7 @@ function comicDialog() {
   $('#comic-cover').checked=state.comic.cover;$('#comic-tap').checked=state.comic.tap;
   if(nativeAndroid&&comicContext()&&!$('#native-comic-zoom')){
     const actions=document.createElement('div');actions.id='native-comic-zoom';actions.className='toolbar-group';
-    for(const [label,action] of [['−',()=>fit(state.comic.zoom-.15)],['Fit ↔',()=>fit(1)],['+',()=>fit(state.comic.zoom+.15)]]){
+    for(const [label,action] of [['−',()=>fit((comicActive()?state.comic.zoom:state.zoom)-.15)],['Fit ↔',()=>resetReaderFit('width')],['+',()=>fit((comicActive()?state.comic.zoom:state.zoom)+.15)]]){
       const control=button(label,()=>{closeDialog($('#comic-preferences'));action();});
       control.setAttribute('aria-label',label==='−'?'Zoom out':label==='+'?'Zoom in':'Fit width');actions.append(control);
     }
@@ -331,8 +334,9 @@ async function paint() {
   const styles = getComputedStyle(scroll);
   const available = scroll.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight);
   const availableHeight = scroll.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom);
-  const maxWidth = state.fitPage && !compact.matches ? availableHeight * base.width / base.height : 920;
-  const width = Math.max(100, Math.min(available, maxWidth) * state.zoom);
+  const pageFit = state.fitPage && (nativeAndroid || !compact.matches);
+  const maxWidth = pageFit ? availableHeight * base.width / base.height : 920;
+  const width = Math.max(pageFit && nativeAndroid ? 1 : 100, Math.min(available, maxWidth) * state.zoom);
   const density = Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(7_500_000 / (width * width * base.height / base.width)));
   const height=width*base.height/base.width;
   if(isTallPage(base)&&height>2000){
@@ -447,7 +451,7 @@ function pauseNativePreScan(){
   if(state.ocr?.automatic)stopOcr();
 }
 function nativeIdleReady(){
-  return state.autoOcr&&state.book&&state.pdf&&!state.ocr&&!touch&&!quick?.visible&&
+  return state.autoOcr&&state.book&&state.pdf&&!state.ocr&&!touch&&!nativeTouchRouter?.active&&!quick?.visible&&
     !state.pending&&!job&&!state.translationRequest&&document.visibilityState==='visible'&&
     !document.querySelector('dialog[open]');
 }
@@ -473,7 +477,7 @@ function progress(book) {
 
 async function go(n,offset=0,tapPoint) {
   quick?.close();
-  nativeTap.clear();
+  nativeTouchRouter?.reset();nativeTap.clear();
   clearTimeout(pendingScan);
   endRegionSelection();
   const {book, pdf} = state;
@@ -679,7 +683,7 @@ async function recognize(n, background = false, force = false, region, ocrOverri
 
 async function openBook(id) {
   quick?.close();
-  nativeTap.clear();
+  nativeTouchRouter?.reset();nativeTap.clear();
   pauseNativePreScan();nativeIdleAttempts.clear();
   if(state.book?.key!==id)translationSession?.clear();
   await flushComicProgress();
@@ -713,7 +717,10 @@ async function openBook(id) {
 function syncZoom() {
   const zoom=comicActive()?state.comic.zoom:state.zoom;
   if(nativeAndroid&&comicContext()){
-    set('#fit','Fit ↔');$('#fit').title='Fit width · '+Math.round(zoom*100)+'%';
+    const pageFit=comicActive()?state.comic.fit!=='width':state.fitPage;
+    const next=zoom!==1||pageFit?'Fit width':'Fit page';
+    set('#fit',zoom!==1?'Fit ↔':pageFit?'Fit ↕':'Fit ↔');
+    $('#fit').title=next;$('#fit').setAttribute('aria-label',next);
   }else set('#fit',Math.round(zoom * 100) + '%');
   scroll.classList.toggle('can-pan', zoom > 1);
   $('#fit-page').setAttribute('aria-pressed', String(comicActive()?state.comic.fit==='page':state.fitPage));
@@ -905,7 +912,7 @@ async function renderPageTranslation() {
 }
 
 function dialog(id) {
-  if(nativeAndroid){nativeTap.clear();pauseNativePreScan();}
+  if(nativeAndroid){nativeTouchRouter?.reset();nativeTap.clear();pauseNativePreScan();}
   const box = $(id);
   if (!box.open && box.showModal) box.showModal();
   else if (!box.open) box.setAttribute('open', '');
@@ -1322,33 +1329,60 @@ on('#comic-return','click',()=>handle(async()=>{
 for(const btn of $$('[data-comic-preset]'))btn.addEventListener('click',()=>{closeDialog($('#comic-preferences'));void handle(()=>setComic(comicPresets[btn.dataset.comicPreset]));});
 on('#comic-apply','click',()=>{const p={};for(const name of ['mode','direction','fit','tone'])p[name]=$('#comic-'+name).value;p.cover=$('#comic-cover').checked;p.tap=$('#comic-tap').checked;closeDialog($('#comic-preferences'));void handle(()=>setComic(p));});
 function comicFocus(on) {
-  quick?.close();
-  document.documentElement.classList.toggle('comic-immersive',on);
+  const root=document.documentElement;
+  const changed=root.classList.contains('comic-immersive')!==on;
+  if(changed)quick?.close();
+  root.classList.toggle('comic-immersive',on);
   show('#comic-exit-focus',on);
-  if(on)scroll.focus({preventScroll:true});
+  if(on){closePanel();scroll.focus({preventScroll:true});}
+  if(nativeAndroid&&changed){
+    // Android WebView does not reliably implement the DOM fullscreen API.
+    // Hide the native status/navigation bars independently of browser fullscreen.
+    if(nativeDevice?.setReaderImmersive)void nativeDevice.setReaderImmersive({enabled:on}).catch(()=>{});
+  }
 }
 on('#comic-exit-focus','click',()=>comicFocus(false));
+function acceptedNativeSelection(e,scope,long=false){
+  const source=e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents?'touch':e.pointerType||'mouse';
+  return nativeTap.accept(state.nativeTapMode,{scope,x:e.clientX,y:e.clientY,now:performance.now(),long,source});
+}
 function nativeComicTap(e,mode='paragraph'){
   if(!comicActive()||e.target.closest('button'))return;
   pauseNativePreScan();
   const rect=scroll.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width;
   const frame=e.target.closest('.comic-page')||document.elementFromPoint(e.clientX,e.clientY)?.closest('.comic-page');
   if(frame){
-    const scope=state.book.key+':'+frame.dataset.page;
-    if(!nativeTap.accept(state.nativeTapMode,{scope,x:e.clientX,y:e.clientY,now:performance.now(),long:mode==='word',source:e.pointerType||'mouse'})){resumeNativePreScan();return;}
+    if(!acceptedNativeSelection(e,'comic:'+state.book.key+':'+frame.dataset.page,mode==='word')){resumeNativePreScan();return;}
     void handle(()=>quick.tap(Number(frame.dataset.page),pointInFrame(frame,e.clientX,e.clientY,viewport?.scale||1),mode));return;
   }
   nativeTap.clear();
   if(quick?.visible)quick.close();
-  else if(deck.strip||x>=.25&&x<=.75)comicFocus(!document.documentElement.classList.contains('comic-immersive'));
-  else if(state.comic.tap&&state.comic.zoom<=1)void handle(()=>stepPage((x>.75?1:-1)*(state.rtlPages?-1:1)));
+  else if(!deck.strip&&state.comic.tap&&state.comic.zoom<=1&&(x<.25||x>.75)&&state.nativeTapMode==='single')void handle(()=>stepPage((x>.75?1:-1)*(state.rtlPages?-1:1)));
+}
+function nativeStudyTap(e,gesture='paragraph'){
+  if(!nativeComicGestureActive()||comicActive()||!regionLayer.hidden||Number(sheet.dataset.page)!==state.page)return;
+  const point=pointInFrame(sheet,e.clientX,e.clientY,viewport?.scale||1);
+  if(!point||point.x<0||point.x>1||point.y<0||point.y>1)return;
+  pauseNativePreScan();
+  if(!acceptedNativeSelection(e,'study:'+state.book.key+':'+state.page,gesture==='word')){resumeNativePreScan();return;}
+  if(gesture==='word'){state.mode='word';press('[data-mode]','mode',state.mode);}
+  clearTimeout(pendingScan);
+  const direct=e.target.closest('.hit');
+  const nearby=(state.mode==='paragraph'?nearestBubble(state.data,point,state.book.language):nearestWord(state.data,point,state.book.language,9))||
+    (direct&&{g:Number(direct.dataset.g),w:Number(direct.dataset.i)});
+  if(nearby&&!needsComicRefresh(state.data)){void handle(()=>pick(nearby.g,nearby.w));return;}
+  // White page margins and empty areas are not reading gestures.
+  if(!nearby&&looksBlank(sheet,point))return;
+  resetSelection();decorateBoxes();toast('Reading text near your tap…');
+  const vertical=state.book.language==='ja-vertical';
+  void recognize(state.page,false,true,scanAround(point,vertical,state.tallCurrent||state.book.language==='en-comic'||['ko','zh'].includes(bookLanguage(state.book.language))),undefined,point);
 }
 on('#comic-deck','click',e=>{
   if(!comicActive()||e.target.closest('button'))return;
   if(nativeAndroid){
-    // Native touch is dispatched on pointerup. Ignore only its compatibility
-    // click, not a second deliberate tap after a word long press.
-    if(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||performance.now()<suppressClick)return;
+    // The raw TouchEvent or pointer fallback already handled this release.
+    // Permit a genuine click-only WebView or physical mouse as a fallback.
+    if(nativeTouchRouter?.ignoreClick(e))return;
     nativeComicTap(e);return;
   }
   if(performance.now()<suppressClick)return;
@@ -1395,10 +1429,16 @@ on('#open-panel','click', () => {
 });
 on('#minus','click', () => fit((comicActive()?state.comic.zoom:state.zoom) - .2));
 on('#plus','click', () => fit((comicActive()?state.comic.zoom:state.zoom) + .2));
+function resetReaderFit(mode='width'){
+  if(comicActive()){void handle(()=>setComic({fit:mode,zoom:1})).then(syncZoom);return;}
+  const root=scroll.getBoundingClientRect(),old=sheet.getBoundingClientRect();
+  const offset=nativeAndroid&&state.tallCurrent?normalizedOffset((root.top-old.top)/Math.max(1,old.height)):null;
+  state.fitPage=mode==='page';state.zoom=1;syncZoom();
+  void handle(async()=>{await paint();if(offset!==null){const next=sheet.getBoundingClientRect();scroll.scrollTop+=next.top-root.top+offset*next.height;state.studyTiles?.refresh();}});
+}
 on('#fit','click', () => {
-  if(comicActive()){void handle(()=>setComic({fit:'width',zoom:1})).then(syncZoom);return;}
-  state.fitPage = false;
-  fit(1);
+  if(nativeAndroid&&comicContext()){const zoom=comicActive()?state.comic.zoom:state.zoom, pageFit=comicActive()?state.comic.fit!=='width':state.fitPage;resetReaderFit(zoom!==1||pageFit?'width':'page');return;}
+  resetReaderFit('width');
 });
 on('#fit-page','click', () => {
   if(comicActive()){void handle(()=>setComic({fit:state.comic.fit==='page'?'width':'page',zoom:1})).then(syncZoom);return;}
@@ -1412,9 +1452,9 @@ function focusReader(enabled) {
   if (enabled) closePanel();
   handle(paint);
 }
-on('#focus-reader','click', () => { closeDialog($('#preferences')); focusReader(true); });
+on('#focus-reader','click', () => { closeDialog($('#preferences')); if(nativeAndroid)comicFocus(true);else focusReader(true); });
 on('#full','click', () => handle(async () => {
-  if(comicActive()){comicFocus(!document.documentElement.classList.contains('comic-immersive'));return;}
+  if(nativeAndroid||comicActive()){comicFocus(!document.documentElement.classList.contains('comic-immersive'));return;}
   if (document.documentElement.classList.contains('reader-only')) return focusReader(false);
   if (document.fullscreenElement) return document.exitFullscreen();
   if (document.fullscreenEnabled && document.documentElement.requestFullscreen) {
@@ -1506,8 +1546,15 @@ on('#restore','click', () => handle(async () => {
   }
 }));
 on('#sheet','click', e => {
-  if (!state.book || !regionLayer.hidden || (e.detail && performance.now() < suppressClick)) return;
+  if (!state.book || !regionLayer.hidden) return;
   const direct = e.target.closest('.hit');
+  if(nativeComicGestureActive()){
+    // Keyboard activation of an individual word remains explicit and accessible.
+    if(direct&&!e.detail){void handle(()=>pick(Number(direct.dataset.g),Number(direct.dataset.i)));return;}
+    if(e.detail&&!nativeTouchRouter?.ignoreClick(e))nativeStudyTap(e);
+    return;
+  }
+  if(e.detail&&performance.now()<suppressClick)return;
   clearTimeout(pendingScan);
   if (direct && !e.detail) {
     void handle(() => pick(Number(direct.dataset.g), Number(direct.dataset.i)));
@@ -1727,7 +1774,22 @@ window.addEventListener('keydown', e => {
 });
 
 let touch, lastTap, pendingScan, suppressClick = 0;
+if(nativeAndroid){
+  nativeTouchRouter=installNativeTouchRouter(scroll,{
+    enabled:nativeComicGestureActive,
+    eligible:target=>Boolean(target?.closest&&(comicActive()?target.closest('#comic-deck')&&!target.closest('button'):regionLayer.hidden&&target.closest('#sheet'))),
+    onStart:()=>{clearTimeout(pendingScan);pauseNativePreScan();},
+    onTap:(event,mode)=>{if(comicActive())nativeComicTap(event,mode);else nativeStudyTap(event,mode);},
+    onSwipe:({dx,dy})=>{
+      if((!comicActive()||!deck.strip)&&Math.abs(dx)>85&&Math.abs(dx)>2.4*Math.abs(dy)&&(comicActive()?state.comic.zoom:state.zoom)<=1&&scroll.scrollWidth<=scroll.clientWidth+3){
+        void handle(()=>stepPage((dx<0?1:-1)*(state.rtlPages?-1:1)));return true;
+      }return false;
+    },
+    onCancel:()=>nativeTap.clear(),onFinish:()=>resumeNativePreScan()
+  });
+}
 on('#scroll','pointerdown', e => {
+  if(nativeComicGestureActive())return;
   clearTimeout(pendingScan);
   if(nativeAndroid)pauseNativePreScan();
   if (e.pointerType !== 'touch') { lastTap = null; return; }
@@ -1735,13 +1797,20 @@ on('#scroll','pointerdown', e => {
   touch = {id:e.pointerId,x:e.clientX,y:e.clientY,multi:false,moved:false,t:performance.now()};
 });
 on('#scroll','pointermove',e=>{
+  if(nativeComicGestureActive())return;
   if(nativeAndroid&&touch?.id===e.pointerId&&Math.hypot(e.clientX-touch.x,e.clientY-touch.y)>12){touch.moved=true;nativeTap.clear();}
 });
-on('#scroll','pointercancel', e => { if (touch?.id === e.pointerId) touch = null;if(nativeAndroid){nativeTap.clear();resumeNativePreScan();} });
+on('#scroll','pointercancel', e => { if(nativeComicGestureActive())return;if (touch?.id === e.pointerId) touch = null;if(nativeAndroid){nativeTap.clear();resumeNativePreScan();} });
+let nativeScrollX=scroll.scrollLeft,nativeScrollY=scroll.scrollTop;
 scroll.addEventListener('scroll',()=>{
-  if(nativeAndroid){nativeTap.clear();pauseNativePreScan();resumeNativePreScan();}
+  if(nativeAndroid){
+    // Preserve a deliberate pair against fractional layout jitter, but reset on real movement.
+    if(Math.hypot(scroll.scrollLeft-nativeScrollX,scroll.scrollTop-nativeScrollY)>=4){nativeTap.clear();nativeScrollX=scroll.scrollLeft;nativeScrollY=scroll.scrollTop;}
+    pauseNativePreScan();resumeNativePreScan();
+  }
 },{passive:true});
 on('#scroll','pointerup', e => {
+  if(nativeComicGestureActive())return;
   if (e.pointerType !== 'touch' || touch?.id !== e.pointerId) return;
   const start = touch;
   touch = null;
@@ -1755,16 +1824,9 @@ on('#scroll','pointerup', e => {
   }
   if (Math.hypot(dx,dy)>12||(nativeAndroid&&start.moved)) { suppressClick=performance.now()+250;nativeTap.clear();resumeNativePreScan();return; }
   const now = performance.now();
-  if(nativeAndroid&&comicActive()){
-    // Each completed deliberate touch is handled independently; the synthetic
-    // click is suppressed but never blocks subsequent real touches.
-    if(e.target.closest('#comic-deck')&&!e.target.closest('button')){
-      suppressClick=now+650;
-      nativeComicTap(e,now-start.t>=500?'word':'paragraph');
-    }
-    lastTap=null;resumeNativePreScan();return;
-  }
   resumeNativePreScan();
+  // Android never interprets taps as zoom. Explicit Fit/Zoom buttons remain available.
+  if(nativeAndroid){lastTap={t:now,x:e.clientX,y:e.clientY};return;}
   if (lastTap && now - lastTap.t < 290 && Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y) < 34) {
     lastTap = null;
     suppressClick = now + 450;
@@ -1772,10 +1834,10 @@ on('#scroll','pointerup', e => {
     fit((comicActive()?state.comic.zoom:state.zoom) > 1 ? 1 : 1.85, {x:e.clientX,y:e.clientY});
   } else lastTap = {t: now,x:e.clientX,y:e.clientY};
 });
-on('#comic-deck','contextmenu',e=>{if(nativeAndroid&&comicActive())e.preventDefault();});
+on('#scroll','contextmenu',e=>{if(nativeComicGestureActive())e.preventDefault();});
 on('#scroll','dblclick', e => {
+  if(nativeAndroid){e.preventDefault();return;}
   clearTimeout(pendingScan);
-  if(nativeAndroid&&comicActive())return;
   if (!e.sourceCapabilities?.firesTouchEvents && !e.target.matches('.hit')) fit((comicActive()?state.comic.zoom:state.zoom) > 1 ? 1 : 1.8, {x:e.clientX,y:e.clientY});
 });
 
