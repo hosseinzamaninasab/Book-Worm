@@ -16,3 +16,26 @@ window.__bwGestureError='';window.__bwGestureSeeded=false;
  }catch(error){window.__bwGestureError=String(error);}})();return true;};
 }catch(error){window.__bwGestureError=String(error);}})();
 true;
+
+// Observe browser hit-testing and event delivery without changing either.
+// The Study panel's asynchronous resize must settle before sampling OS
+// coordinates, and assertions still require genuine physical taps.
+window.__bwGestureEvents=[];
+window.__bwGestureGeometry=()=>{
+ const rect=el=>{const r=el.getBoundingClientRect();return [r.left,r.top,r.width,r.height];};
+ const s=document.querySelector('#sheet'),sc=document.querySelector('#scroll');
+ return {sheet:rect(s),scroll:rect(sc),scrollTop:sc.scrollTop,window:[innerWidth,innerHeight],mode:document.querySelector('#native-translate-tap').value,context:document.documentElement.dataset.comicContext,visibility:getComputedStyle(s).visibility};
+};
+window.__bwGestureStable=()=>{
+ const signature=JSON.stringify(window.__bwGestureGeometry()),now=performance.now(),last=window.__bwGestureStableLast;
+ if(!last||last.signature!==signature){window.__bwGestureStableLast={signature,now};return false;}
+ return now-last.now>500;
+};
+for(const name of ['touchstart','touchend','touchcancel','pointerdown','pointerup','pointercancel','click','scroll']){
+ document.addEventListener(name,e=>{
+  const sample=e.changedTouches?.[0]||e;
+  window.__bwGestureEvents.push({type:name,time:Math.round(performance.now()),x:sample.clientX,y:sample.clientY,detail:e.detail,target:e.target.id||e.target.className||e.target.nodeName,hit:document.elementFromPoint(sample.clientX||0,sample.clientY||0)?.className,scroll:document.querySelector('#scroll').scrollTop,panel:document.querySelector('#layout').classList.contains('sheet-open')});
+  if(window.__bwGestureEvents.length>48)window.__bwGestureEvents.shift();
+ },{capture:true,passive:true});
+}
+true;

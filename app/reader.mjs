@@ -1846,9 +1846,19 @@ function repaint() {
   clearTimeout(resize);
   resize = setTimeout(() => handle(async () => {
     const rect=sheet.getBoundingClientRect(),root=scroll.getBoundingClientRect();
-    const offset=!comicActive()&&state.tallCurrent?normalizedOffset((root.top-rect.top)/Math.max(1,rect.height)):null;
+    const beforeTop=scroll.scrollTop;
+    // Keep the actual top padding when the sheet begins below the viewport.
+    // Clamping this offset to zero created a synthetic scroll on every
+    // panel resize, which could clear a deliberate pair of Android taps.
+    const rawOffset=(root.top-rect.top)/Math.max(1,rect.height);
+    const offset=!comicActive()&&state.tallCurrent?(nativeAndroid?rawOffset:normalizedOffset(rawOffset)):null;
     await paint();
-    if(offset!==null){const next=sheet.getBoundingClientRect();scroll.scrollTop+=next.top-root.top+offset*next.height;state.studyTiles?.refresh();}
+    if(offset!==null){
+      const next=sheet.getBoundingClientRect(),newRoot=scroll.getBoundingClientRect();
+      const delta=next.top-(nativeAndroid?newRoot.top:root.top)+offset*next.height;
+      if(!nativeAndroid||(Math.abs(delta)>1&&Math.abs(scroll.scrollTop-beforeTop)<4&&!nativeTouchRouter?.active))scroll.scrollTop+=delta;
+      state.studyTiles?.refresh();
+    }
     if (state.selected) keepWordVisible(state.selected.g, state.selected.w);
   }), 110);
 }

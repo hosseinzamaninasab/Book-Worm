@@ -28,10 +28,11 @@ public class BookWormGestureTest {
     private void waitTrue(ActivityScenario<MainActivity> scenario,String condition) throws Exception {
         long end=SystemClock.elapsedRealtime()+30000;
         while(SystemClock.elapsedRealtime()<end){if("true".equals(evaluate(scenario,condition)))return;SystemClock.sleep(120);}
-        fail("Condition failed: "+condition+" fixture="+evaluate(scenario,"JSON.stringify({error:window.__bwGestureError,zoom:visualViewport.scale,card:document.querySelector('#quick-translation')?.hidden,original:document.querySelector('.quick-original p')?.textContent,term:document.querySelector('#term')?.textContent})"));
+        fail("Condition failed: "+condition+" fixture="+evaluate(scenario,"JSON.stringify({error:window.__bwGestureError,zoom:visualViewport.scale,card:document.querySelector('#quick-translation')?.hidden,original:document.querySelector('.quick-original p')?.textContent,term:document.querySelector('#term')?.textContent,geo:window.__bwGestureGeometry?.(),events:window.__bwGestureEvents})"));
     }
     private float[] coordinates(ActivityScenario<MainActivity> scenario,String selector,double rx,double ry) throws Exception {
-        JSONArray point=new JSONArray(evaluate(scenario,"(()=>{const r=document.querySelector('"+selector+"').getBoundingClientRect();return [r.left+r.width*"+rx+",r.top+r.height*"+ry+",innerWidth]})()"));
+        JSONArray point=new JSONArray(evaluate(scenario,"(()=>{const root=document.querySelector('"+selector+"'),r=root.getBoundingClientRect(),x=r.left+r.width*"+rx+",y=r.top+r.height*"+ry+",hit=document.elementFromPoint(x,y);return [x,y,innerWidth,Boolean(hit&&(hit===root||root.contains(hit))),hit?.id||hit?.className||'',innerHeight,document.querySelector('#scroll').scrollTop]})()"));
+        assertTrue("Physical target must be visible and in the intended reader: "+selector+" "+point,point.getBoolean(3));
         int[] loc=new int[2];float[] scale={1};
         scenario.onActivity(a->{a.getBridge().getWebView().getLocationOnScreen(loc);scale[0]=(float)(a.getBridge().getWebView().getWidth()/point.optDouble(2,1));});
         return new float[]{loc[0]+(float)point.getDouble(0)*scale[0],loc[1]+(float)point.getDouble(1)*scale[0]};
@@ -87,14 +88,17 @@ public class BookWormGestureTest {
             waitTrue(scenario,"!document.querySelector('#quick-translation').hidden&&document.querySelector('.quick-original p').textContent.includes('READY NOW')");
             evaluate(scenario,"document.querySelector('.quick-close').click();document.querySelector('#comic-study').click();true");
             waitTrue(scenario,"!document.querySelector('#sheet').hidden&&document.querySelector('#sheet[data-page=\"1\"] .hit')!==null");
-            evaluate(scenario,"document.querySelector('#dismiss').click();document.querySelector('#scroll').scrollTop=0;true");SystemClock.sleep(200);
+            waitTrue(scenario,"document.querySelector('#layout').classList.contains('sheet-open')");
+            evaluate(scenario,"document.querySelector('#dismiss').click();document.querySelector('#scroll').scrollTop=0;true");
+            waitTrue(scenario,"!document.querySelector('#layout').classList.contains('sheet-open')&&window.__bwGestureStable()");
             selectMode(scenario,"double");stableBlank(scenario,study);
             first=coordinates(scenario,study,.37,238.0/4500.0);
             physicalTap(first,40);SystemClock.sleep(120);
             assertEquals("Study first physical tap in double mode must not open the panel","false",evaluate(scenario,"document.querySelector('#layout').classList.contains('sheet-open')"));
             SystemClock.sleep(500);pair(first);
             waitTrue(scenario,"document.querySelector('#layout').classList.contains('sheet-open')&&document.querySelector('#term').textContent.includes('HELLO')");
-            evaluate(scenario,"document.querySelector('#dismiss').click();document.querySelector('#scroll').scrollTop=0;true");SystemClock.sleep(200);
+            evaluate(scenario,"document.querySelector('#dismiss').click();document.querySelector('#scroll').scrollTop=0;true");
+            waitTrue(scenario,"!document.querySelector('#layout').classList.contains('sheet-open')&&window.__bwGestureStable()");
             selectMode(scenario,"single");physicalTap(coordinates(scenario,study,.37,503.0/4500.0),40);
             waitTrue(scenario,"document.querySelector('#layout').classList.contains('sheet-open')&&document.querySelector('#term').textContent.includes('READY')");
             android.util.Log.i("BookWormGestures","Physical Android touch: webtoon and Study single/double selections, long press, blank double tap leaves zoom/fullscreen unchanged.");
