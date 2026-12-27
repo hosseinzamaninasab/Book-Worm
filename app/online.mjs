@@ -146,7 +146,7 @@ export async function translateOnline(book, selected, target, signal, progress, 
       return {key, book: book.key, id, result, updated: Date.now()};
     }
     const field = selected.mode === 'word' ? 'words' : 'sentences';
-    const index = selected.mode === 'word' ? selected.w : selected.si;
+    const index = selected.cacheIndex ?? (selected.mode === 'word' ? selected.w : selected.si);
     const values = Array.isArray(result[field]) ? [...result[field]] : [];
     while (values.length <= index) values.push(null);
     values[index] = meaning;

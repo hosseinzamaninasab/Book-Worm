@@ -36,8 +36,14 @@ export class ComicDeck {
     return {width:Math.max(120,this.scroll.clientWidth-16),height:Math.max(120,this.scroll.clientHeight-16)};
   }
   async reflow(){
-    if(this.active&&!this.busy&&this.viewSize!==this.scroll.clientWidth+'x'+this.scroll.clientHeight)
-      await this.open(this.page,this.settings,this.offset);
+    if(!this.active||this.busy)return;
+    const size=this.scroll.clientWidth+'x'+this.scroll.clientHeight;
+    if(this.viewSize===size)return;
+    if(isAndroidNative()&&this.strip&&this.viewSize?.split('x')[0]===String(this.scroll.clientWidth)){
+      this.viewSize=size;for(const frame of this.frames.values())frame._tiles?.refresh();this.queueScroll();return;
+    }
+    const anchor=this.strip?this.anchor():{n:this.page,offset:this.offset};
+    await this.open(anchor.n,this.settings,anchor.offset);
   }
   get strip(){return this.settings?.mode==='strip';}
   get spread(){return this.settings?.mode==='spread' && this.scroll.clientWidth>=680;}
@@ -94,11 +100,11 @@ export class ComicDeck {
     const fit=displaySize(base,width,height,this.settings.fit,this.settings.zoom,strip);
     frame.style.width=fit.width+'px';frame.style.height=fit.height+'px';frame._size=fit;
   }
-  stripWidth(){return Math.min(this.dimensions().width,880);}
+  stripWidth(){return Math.min(isAndroidNative()?Math.max(120,this.scroll.clientWidth-parseFloat(getComputedStyle(this.scroll).paddingLeft)-parseFloat(getComputedStyle(this.scroll).paddingRight)):this.dimensions().width,880);}
   topOf(frame){return this.scroll.scrollTop+frame.getBoundingClientRect().top-this.scroll.getBoundingClientRect().top;}
   anchor(){
     if(!this.frames.size)return {n:this.page,offset:this.offset};
-    const root=this.scroll.getBoundingClientRect();const y=root.top+Math.min(root.height*.18,80);
+    const root=this.scroll.getBoundingClientRect();const y=root.top+(isAndroidNative()?1:Math.min(root.height*.18,80));
     let frame=[...this.frames.values()].find(f=>f.getBoundingClientRect().bottom>=y)||[...this.frames.values()].at(-1);
     const rect=frame.getBoundingClientRect();
     return {n:Number(frame.dataset.page),offset:normalizedOffset((root.top-rect.top)/Math.max(1,rect.height))};

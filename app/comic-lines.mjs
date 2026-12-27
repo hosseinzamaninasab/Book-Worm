@@ -1,6 +1,6 @@
 // Find rows of similarly sized ink components independently of OCR confidence.
 // The preview bounds both the flood-fill stack and the cost of analysing artwork.
-export function lineCandidates(rgba, width, height, frames) {
+export function lineCandidates(rgba, width, height, frames, {isolated=false}={}) {
   const size = width * height, ink = new Uint8Array(size);
   for (let i=0; i<size; i++) ink[i] = rgba[i*4] + 2*rgba[i*4+1] + rgba[i*4+2] < 560;
   const stack = new Int32Array(size), letters = [];
@@ -64,7 +64,7 @@ export function lineCandidates(rgba, width, height, frames) {
       const aw=anchor.right-anchor.left;
       const center=Math.abs((row.left+row.right-anchor.left-anchor.right)/2);
       const overlap=Math.min(row.right,anchor.right)-Math.max(row.left,anchor.left);
-      return gap>=-Math.min(row.h,anchor.h)*.12 && gap<=Math.max(row.h,anchor.h)*1.1 &&
+      return gap>=-Math.min(row.h,anchor.h)*.12 && gap<=Math.max(row.h,anchor.h)*(isolated?2.5:1.1) &&
         row.h>=anchor.h*.65 && row.h<=anchor.h*1.5 &&
         overlap>=w*.75 && center<=Math.max(aw*.28,row.h*.6);
     });
@@ -72,7 +72,37 @@ export function lineCandidates(rgba, width, height, frames) {
   return [...anchors.sort((a,b)=>b.count-a.count), ...short].slice(0,30);
 }
 
-export function detectLines(canvas, {x,y,w,h}, pad) {
+// Only use horizontal ink projection after a closed balloon has been masked.
+// The independent projection recovers compact final lines that connected
+// component grouping can reject (punctuation, stars, tightly joined glyphs).
+export function projectedInkRows(rgba,width,height){
+  const rows=[];
+  let current=null;
+  for(let y=0;y<height;y++){
+    let left=width,right=-1,count=0;
+    for(let x=0;x<width;x++)if(rgba[(y*width+x)*4]<130){
+      left=Math.min(left,x);right=Math.max(right,x);count++;
+    }
+    if(count<Math.max(2,width*.0025))continue;
+    if(current&&y-current.bottom<=3){
+      current.bottom=y+1;current.left=Math.min(current.left,left);current.right=Math.max(current.right,right+1);
+    }else{current={left,right:right+1,top:y,bottom:y+1};rows.push(current);}
+  }
+  const substantial=rows.filter(r=>r.bottom-r.top>=5).map(r=>r.bottom-r.top).sort((a,b)=>a-b);
+  const median=substantial[Math.floor(substantial.length/2)]||5;
+  const combined=[];
+  for(const row of rows){
+    const previous=combined.at(-1);
+    if(previous&&row.top-previous.bottom<=median*.28&&
+      Math.min(previous.bottom-previous.top,row.bottom-row.top)<=median*.40&&
+      Math.min(previous.right,row.right)-Math.max(previous.left,row.left)>=-median*.20){
+      previous.bottom=row.bottom;previous.left=Math.min(previous.left,row.left);previous.right=Math.max(previous.right,row.right);
+    }else combined.push({...row});
+  }
+  return combined.filter(r=>r.bottom-r.top>=3&&r.bottom-r.top<=height*.48&&r.right-r.left>=3);
+}
+
+export function detectLines(canvas, {x,y,w,h}, pad, {isolated=false}={}) {
   const preview=document.createElement('canvas');
   const scale=Math.min(1,1400/Math.max(canvas.width,canvas.height));
   preview.width=Math.round(canvas.width*scale);
@@ -81,7 +111,7 @@ export function detectLines(canvas, {x,y,w,h}, pad) {
   ctx.drawImage(canvas,0,0,preview.width,preview.height);
   let pixels=ctx.getImageData(0,0,preview.width,preview.height);
   const frames=[];
-  let rows=lineCandidates(pixels.data,preview.width,preview.height,frames);
+  let rows=lineCandidates(pixels.data,preview.width,preview.height,frames,{isolated});
   if (frames.length) {
     for (const {left,top,w,h,edge} of frames) {
       ctx.strokeStyle='#fff';
@@ -89,7 +119,7 @@ export function detectLines(canvas, {x,y,w,h}, pad) {
       ctx.strokeRect(left,top,w,h);
     }
     pixels=ctx.getImageData(0,0,preview.width,preview.height);
-    rows=lineCandidates(pixels.data,preview.width,preview.height);
+    rows=lineCandidates(pixels.data,preview.width,preview.height,undefined,{isolated});
   }
   const dx=w/(canvas.width-2*pad), dy=h/(canvas.height-2*pad);
   const toX=n=>x+(n*canvas.width/preview.width-pad)*dx;
@@ -115,6 +145,16 @@ export function detectLines(canvas, {x,y,w,h}, pad) {
     regions.push({x:l,y:Math.min(t,cropTop),w:Math.min(x+w,right+.18*unit)-l,
       h:Math.min(y+h,bottom+padY)-Math.min(t,cropTop),...(row.short&&{short:true})});
   }
+  if(isolated)for(const row of projectedInkRows(pixels.data,preview.width,preview.height)){
+    const left=toX(row.left),right=toX(row.right),top=toY(row.top),bottom=toY(row.bottom);
+    const unit=(bottom-top)*dx/dy;
+    const l=Math.max(x,left-.28*unit),t=Math.max(y,top-(bottom-top)*.25);
+    const rr=Math.min(x+w,right+.28*unit),bb=Math.min(y+h,bottom+(bottom-top)*.25);
+    if(rr<=l||bb<=t)continue;
+    if(regions.some(r=>Math.min(r.y+r.h,bb)-Math.max(r.y,t)>.5*Math.min(r.h,bb-t)&&
+      Math.min(r.x+r.w,rr)-Math.max(r.x,l)>.55*Math.min(r.w,rr-l)))continue;
+    regions.push({x:l,y:t,w:rr-l,h:bb-t,short:(row.right-row.left)<3.6*(row.bottom-row.top)});
+  }
   preview.width=preview.height=0;
   return {regions,borders};
 }
@@ -128,6 +168,21 @@ export function missedLines(regions, groups) {
       Math.max(...known.map(a=>a[1]+a[3]))<x+.85*w ||
       known.reduce((sum,a)=>sum+a[3],0)<.65*w;
   }).sort((a,b)=>Number(Boolean(b.short))-Number(Boolean(a.short)));
+}
+
+export function suspectLines(regions,groups){
+  const words=groups.flatMap(g=>g.words);
+  return regions.flatMap(region=>{
+    const {x,y,w,h}=region, mid=y+h/2;
+    const known=words.filter(a=>a[2]<=mid&&a[2]+a[4]>=mid&&a[1]<x+w&&a[1]+a[3]>x);
+    if(!known.length)return [];
+    // Numbers are not a mistake by themselves. A number mixed with words is
+    // a useful prompt to obtain another OCR measurement, not a replacement.
+    const hasLetters=known.some(a=>/[A-Za-z]/.test(a[0]));
+    const numeric=hasLetters&&known.some(a=>/\d/.test(a[0]));
+    const low=known.some(a=>a[5]<82);
+    return low||numeric?[{...region,suspicious:true,rank:Math.min(...known.map(a=>a[5]))-(numeric?8:0)}]:[];
+  }).sort((a,b)=>a.rank-b.rank);
 }
 
 export function addLine(groups, line) {

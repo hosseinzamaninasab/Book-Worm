@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bubbleMask,nativeComicGroups} from '../app/native-comic-ocr.mjs';
+import {bubbleMask,nativeComicGroups,locateBubble,expandBubbleRegion,bubbleGeometry} from '../app/native-comic-ocr.mjs';
+import {nearestBubble,scanAround} from '../app/hit-test.mjs';
+import {comicOrderedWords,reconcileComicReadings} from '../app/comic-ocr.mjs';
+import {projectedInkRows} from '../app/comic-lines.mjs';
 function fixture(invert=false,open=false){
  const w=260,h=190,data=new Uint8ClampedArray(w*h*4);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -39,4 +42,67 @@ test('concave speech balloon masks the exterior notch and preserves glyph holes'
  }
  const mask=bubbleMask(data,w,h,125,94);
  assert.ok(mask);assert.equal(mask.inside[45*w+150],0);assert.equal(mask.inside[95*w+125],1);
+});
+
+test('five-line balloon: first, middle, last and margin taps agree at 100% and 150%, excluding adjacent balloon',()=>{
+ const w=420,h=300,data=new Uint8ClampedArray(w*h*4);
+ const rows=[[180,240,68,80],[165,255,102,114],[159,261,135,147],[150,270,167,179],[173,247,211,223]];
+ const words=['FIRST','SECOND','THIRD','EXPERIMENTAL','SUBJECTS...?'].map((text,i)=>{
+  const [x0,x1,y0,y1]=rows[i];return [text,x0/w,y0/h,(x1-x0)/w,(y1-y0)/h,93];
+ });
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const shape=((x-210)/122)**2+((y-145)/117)**2<1;
+  const neighbor=((x-47)/38)**2+((y-120)/65)**2<1;
+  const ink=rows.some(([x0,x1,y0,y1])=>x>=x0&&x<x1&&y>=y0&&y<y1&&Math.floor(x/5)%2===0);
+  const value=shape?(ink?0:255):neighbor?255:125,i=(y*w+x)*4;
+  data.fill(value,i,i+3);data[i+3]=255;
+ }
+ const full={x:0,y:0,w:1,h:1};
+ const all=rows.map(([l,r,t,b])=>[(l+r)/2,(t+b)/2]);
+ const neighbor=bubbleMask(data,w,h,47,120);
+ assert.ok(neighbor);
+ const neighborGroup={words:[['OTHER',.08,.38,.07,.05,90]],bubble:bubbleGeometry(neighbor,full,w,h)};
+ for(const [x,y] of [all[0],all[2],all[4],[210,195]]){
+  const mask=bubbleMask(data,w,h,x,y);assert.ok(mask);
+  assert.equal(mask.inside[120*w+47],0);
+  assert.ok(all.every(([cx,cy])=>mask.inside[Math.round(cy)*w+Math.round(cx)]));
+  const target={words:comicOrderedWords(words,h/w),bubble:bubbleGeometry(mask,full,w,h)};
+  const result={method:'eng-comic-ocr-v9',groups:[neighborGroup,target]};
+  for(const scale of [1,1.5]){
+   const point={x:x/w,y:y/h,width:w*scale,height:h*scale,scale};
+   const hit=nearestBubble(result,point,'en-comic');assert.equal(hit?.g,1);
+   assert.deepEqual(result.groups[hit.g].words.map(word=>word[0]),['FIRST','SECOND','THIRD','EXPERIMENTAL','SUBJECTS...?']);
+   assert.equal(nearestBubble(result,{...point,x:47/w,y:120/h},'en-comic')?.g,0);
+   assert.equal(nearestBubble(result,{...point,x:77/w,y:260/h},'en-comic'),undefined);
+  }
+ }
+ const point={x:.5,y:.7,width:390,height:7312,scale:1};
+ assert.deepEqual(scanAround(point,false,true,true),scanAround({...point,width:585,height:10968,scale:1.5},false,true,true));
+});
+
+test('clipped balloon is not reported complete; only affected crop edge expands',()=>{
+ const {w,h,data}=fixture();const width=170, cropped=new Uint8ClampedArray(width*h*4);
+ for(let y=0;y<h;y++)cropped.set(data.subarray(y*w*4,(y*w+width)*4),y*width*4);
+ const result=locateBubble(cropped,width,h,130,95);
+ assert.equal(result.mask,null);assert.equal(result.clipped?.right,true);
+ const region={x:.12,y:.36,w:.4,h:.2},next=expandBubbleRegion(region,result.clipped,1.5);
+ assert.ok(next.w>region.w);assert.equal(next.x,region.x);assert.equal(next.y,region.y);assert.ok(Math.abs(next.h-region.h)<1e-10);
+});
+
+test('independent ink projection retains short last line across a large gap',()=>{
+ const width=160,height=120,data=new Uint8ClampedArray(width*height*4).fill(255);
+ [[20,70,8,18],[30,140,28,38],[20,120,48,58],[20,120,68,78],[75,92,103,109]].forEach(([l,r,t,b])=>{
+  for(let y=t;y<b;y++)for(let x=l;x<r;x++)if(x%5!==0)data.fill(0,(y*width+x)*4,(y*width+x)*4+3);
+ });
+ assert.deepEqual(projectedInkRows(data,width,height).map(r=>r.top),[8,28,48,68,103]);
+});
+
+test('only measured alternative readings can correct letters or numeric conflicts',()=>{
+ const word=(text,conf,i)=>[text,.1+i*.15,.35,.12,.08,conf];
+ const primary=[word('BAY',65,0),word('OIE',64,1),word('10',65,2),word('STUPIO',65,3),word('12',94,4)];
+ const pass=[word('SAY',92,0),word('DIE',92,1),word('TO',93,2),word('STUPID',92,3),word('IZ',96,4)];
+ assert.deepEqual(reconcileComicReadings(primary,[pass]).words.map(w=>w[0]),['SAY','DIE','10','STUPID','12']);
+ assert.deepEqual(reconcileComicReadings(primary,[pass,[word('TO',91,2)]]).words.map(w=>w[0]),['SAY','DIE','TO','STUPID','12']);
+ assert.equal(reconcileComicReadings([word('SUBJECTS',90,0)],[[word('SUBJECTS...?',88,0)]]).words[0][0],'SUBJECTS...?');
+ assert.equal(reconcileComicReadings([word('SUBJECTS',90,0)],[]).words[0][0],'SUBJECTS');
 });

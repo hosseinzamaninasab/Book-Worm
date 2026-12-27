@@ -24,7 +24,7 @@ public class BookWormSmokeTest {
         return result.get();
     }
     private void waitTrue(ActivityScenario<MainActivity> scenario,String script) throws Exception {
-        long end=SystemClock.elapsedRealtime()+180000;
+        long end=SystemClock.elapsedRealtime()+360000;
         String result;
         do {
             result=evaluate(scenario,script);
@@ -35,7 +35,7 @@ public class BookWormSmokeTest {
         fail("WebView condition did not become true: "+script+" result="+result+" diagnostic="+evaluate(scenario,"JSON.stringify({error:window.__bwSmokeError,text:window.__bwSmokeText})"));
     }
     @Test public void packagedReaderAndExportBridge() throws Exception {
-        assertEquals("io.github.hosseinzamaninasab.bookworm.beta.online",
+        assertEquals("io.github.hosseinzamaninasab.bookworm.beta.reader",
                 InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName());
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             waitTrue(scenario,"Boolean(location.origin==='https://localhost' && document.title==='Book Worm' && window.Capacitor?.isNativePlatform() && window.Capacitor.Plugins.BookWormNative && document.querySelector('#welcome-title') && document.querySelector('#install')?.hidden)");

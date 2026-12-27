@@ -2,7 +2,17 @@
 
 The Android wrapper is developed only on `feature/android-beta`, based on the verified Book Worm web reader 2.3.0. The stable `main` and GitHub Pages deployment remain independent.
 
-## Beta 4
+## Beta 5
+
+- Reading a comic uses a native-only, nonblocking quick translation overlay without switching the document into Study mode or resizing its scroll viewport. Short tap selects the dialogue; long press selects a word. Explicit Study and region selection remain available. Original/translation view choices remain available for text books, not normal comic reading. The upper duplicate progress display is removed and zoom alternatives are in the reading layout dialog.
+- The OCR path checks light/dark closed balloons and text geometry, with zoom-invariant selection, bounded re-render/recognition, missing-line retries and measured alternatives for suspicious tokens. It does not globally replace letter/number lookalikes. Incomplete readings are indicated and can be rescanned or corrected. The user's source correction is separate from translated text and anchored to the page geometry; repeated OCR retains corrections and the original source PDF.
+- The quick card aborts superseded selections and closes when its balloon scrolls out of view. There is one status at a time, and retrying an online translation uses the selected text rather than rescanning the image. Existing online/offline preference semantics remain; only deliberately selected text is sent to MyMemory and permanent storage remains opt-in.
+- Fix the first-touch dropdown issue by opening the themed dialog after the opening gesture, retaining keyboard focus and avoiding accidental dismissal/selection. Separate offline book availability, saved translations and online translation availability in Settings.
+- Version `2.3.0-beta.5` (23005), application ID `io.github.hosseinzamaninasab.bookworm.beta.reader`, side-by-side debug install. No new provider, production signing, or public release.
+- The Android instrumentation workflow uses original synthetic long PDFs and additional varied synthetic raster bubbles, not the user's private file. The native UI browser workflow exercises actual touch input, delayed mock translations, source correction, layout stability, and capture of the prior and revised UI with an identical original synthetic document. Actual phone performance and the user's four reference OCR errors require private-device re-test.
+- P2 items already present: bounded continuous webtoon bands, independent per-book layout/RTL, spreads and bookmarks/offset restoration. A split-half wide-page reader, series-level glossary and cross-file chapter chain are future work, not claimed complete.
+
+## Beta 4 (previous)
 
 - The online service remains MyMemory. When online translation is enabled, opening a book or beginning a tap OCR may warm its HTTPS connection with a header-only request: no book text, language pair or document identity is transmitted. This is nonblocking and rate limited.
 - Repeating the same successful translation within the active reading session uses a bounded volatile cache, cleared on app background, book switch or online-translation disablement. Permanent offline storage still requires the existing explicit option. Identical pending taps do not restart the request. Status distinguishes OCR from waiting for the translation service; the 12-second timeout is identified clearly.

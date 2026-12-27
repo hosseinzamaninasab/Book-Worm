@@ -57,6 +57,13 @@ function splitComicRows(groups, aspect) {
   });
 }
 
+export function comicOrderedWords(words,aspect=1){
+  return splitComicRows([{kind:'paragraph',words}],aspect)
+    .sort((a,b)=>Math.min(...a.words.map(w=>w[2]))-Math.min(...b.words.map(w=>w[2]))||
+      Math.min(...a.words.map(w=>w[1]))-Math.min(...b.words.map(w=>w[1])))
+    .flatMap(group=>group.words);
+}
+
 export function joinComicParagraphs(groups, aspect=1) {
   // Compare edge rows, not the extent of a whole multi-line paragraph.
   // A shorter line may be centred over the next one, and two independent
@@ -138,6 +145,44 @@ function samePosition(a, b) {
 export function sameComicWord(a, b) {
   const normalize = word => word[0].replace(/[^a-z0-9]/gi, '').toLowerCase();
   return samePosition(a,b) && normalize(a) === normalize(b);
+}
+
+const readingKey=word=>String(word[0]).normalize('NFC').replace(/[’‘]/gu,"'").toUpperCase();
+const numberToken=word=>/^[+−-]?\d[\d.,:%]*[!?]?$/u.test(word[0]);
+
+/** Compare OCR measurements for the same physical word. Alternative readings
+ * are evidence, not a spelling dictionary. In particular, a real level or
+ * other number can never be converted to letters after just one conflicting
+ * OCR pass, and invented punctuation is never inserted. */
+export function reconcileComicReadings(primary,passes,{newWords=true}={}){
+  const alternatives=passes.flatMap((words,pass)=>words.map(word=>({word,pass})));
+  const consensus=entry=>alternatives.filter(other=>other.pass!==entry.pass&&
+    readingKey(other.word)===readingKey(entry.word)&&samePosition(other.word,entry.word));
+  let disagreements=0,corrected=0;
+  const words=primary.map(old=>{
+    const candidates=alternatives.filter(entry=>samePosition(old,entry.word)&&readingKey(old)!==readingKey(entry.word))
+      .sort((a,b)=>b.word[5]-a.word[5]);
+    if(!candidates.length)return old;
+    disagreements++;
+    for(const entry of candidates){
+      const next=entry.word,agreement=consensus(entry);
+      const numericChange=numberToken(old)!==numberToken(next);
+      const punctuationOnly=readingKey(old).replace(/[^A-Z0-9]/g,'')===readingKey(next).replace(/[^A-Z0-9]/g,'');
+      const strong=next[5]>=80&&next[5]>=old[5]+10;
+      const supported=agreement.some(other=>other.word[5]>=60)&&next[5]>=72&&next[5]>=old[5]+3;
+      const preservePunctuation=punctuationOnly&&next[0].length>old[0].length&&next[5]>=old[5]-6&&next[5]>=75;
+      if(numericChange ? supported&&next[5]>=old[5]+10 : strong||supported||preservePunctuation){
+        corrected++;return next;
+      }
+    }
+    return old;
+  });
+  if(newWords)for(const entry of alternatives.sort((a,b)=>b.word[5]-a.word[5])){
+    const word=entry.word;
+    if(words.some(old=>samePosition(old,word)))continue;
+    if(word[5]>=72 || word[5]>=60&&consensus(entry).some(other=>other.word[5]>=48))words.push(word);
+  }
+  return {words,disagreements,corrected};
 }
 
 // Some clean, narrow contractions receive surprisingly low Tesseract scores

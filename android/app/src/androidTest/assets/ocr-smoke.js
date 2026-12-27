@@ -14,7 +14,7 @@ window.__bwSmoke=null;
     const stored=await storage.get('prefs','android-smoke');
     await storage.remove('prefs','android-smoke');
     const {ocrJob,openPdf,nativeOcrStats,releaseNativeOcr}=await import(local('./pdf.mjs'));
-    const {scanAround,nearestWord}=await import(local('./hit-test.mjs'));
+    const {scanAround,nearestWord,nearestBubble}=await import(local('./hit-test.mjs'));
     const {nativeComicStats}=await import(local('./native-comic-ocr.mjs'));
     const {createSessionTranslationCache,createTranslationConnection,translateParts}=await import(local('./online.mjs'));
     let requests=0,heads=0;
@@ -51,6 +51,13 @@ window.__bwSmoke=null;
     ctx.closePath();ctx.fill();
     ctx.fillStyle='#fff';ctx.font='bold 30px sans-serif';
     for(const [text,y] of [['WAIT FOR ME',9195],['THE DOOR IS',9237],['OPEN NOW!',9279]])ctx.fillText(text,400,y);
+    ctx.fillStyle='#777';ctx.fillRect(0,12500,800,550);
+    ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=3;ctx.beginPath();
+    ctx.ellipse(450,12760,248,200,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#111';ctx.font='bold 31px sans-serif';
+    for(const [text,y] of [['ARE WE READY',12692],['FOR THE NEXT',12731],['FIVE LINE TEST',12770],['READ EVERY LINE',12809],['SAMPLES...?',12848]])ctx.fillText(text,450,y);
+    ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(86,12740,69,55,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle='#111';ctx.font='bold 21px sans-serif';ctx.fillText('STOP!',86,12747);
     const jpeg=Uint8Array.from(atob(canvas.toDataURL('image/jpeg',.97).split(',')[1]),c=>c.charCodeAt(0));
     canvas.width=canvas.height=0;
     // A real, image-only PDF with the same tall dimensions as the reported file.
@@ -91,6 +98,50 @@ window.__bwSmoke=null;
       const selected=hit?result.groups[hit.g].words.map(word=>word[0]).join(' '):'';
       reads.push({expected,selected,method:result.method,ms:Math.round(performance.now()-began),stats:nativeComicStats()});
     }
+    const fiveReads=[];
+    for(const zoom of [1,1.5])for(const y of [12682,12760,12839]){
+      const point={x:450/800,y:y/15000,width:390*zoom,height:390*zoom*15000/800,scale:1};
+      const began=performance.now();
+      const result=await ocrJob(pg,()=>{},'en-comic',scanAround(point,false,true),point).promise;
+      const hit=nearestBubble(result,point,'en-comic');
+      const selected=hit?result.groups[hit.g].words.map(w=>w[0]).join(' '):'';
+      fiveReads.push({zoom,y,selected,method:result.method,ms:Math.round(performance.now()-began),stats:nativeComicStats()});
+    }
+    const fiveComplete=fiveReads.every(r=>/ARE WE READY FOR THE NEXT FIVE LINE TEST READ EVERY LINE SAMPLES\.{2,}\?/i.test(r.selected)&&!/STOP/i.test(r.selected));
+    // 30 original, synthetic varied bubbles. The user's private PDF is not
+    // available on this runner. Report this benchmark separately.
+    const extra=[];
+    for(let i=1;i<=30;i++){
+      const left=i%2===0,center=left?260:540,dark=i%3===0,polygon=i%4===0,rotate=i%5===0;
+      const expected='LEVEL '+i+' KEEP WATCH MOVE NOW!';
+      const mockPage={pageNumber:1,getViewport:({scale})=>({width:800*scale,height:15000*scale}),
+        render:({canvasContext:c,viewport:v,transform})=>{
+          c.save();c.translate(transform?.[4]||0,transform?.[5]||0);c.scale(v.width/800,v.height/15000);
+          c.fillStyle='#777';c.fillRect(0,0,800,15000);c.fillStyle=dark?'#080808':'#fefefe';
+          c.beginPath();
+          if(polygon){c.moveTo(center-191,7450);c.lineTo(center,7400);c.lineTo(center+191,7450);c.lineTo(center+191,7580);c.lineTo(center,7620);c.lineTo(center-191,7580);c.closePath();}
+          else c.ellipse(center,7510,192,118,0,0,Math.PI*2);
+          c.fill();
+          c.save();c.translate(center,7510);if(rotate)c.rotate(.038);
+          c.fillStyle=dark?'#fff':'#111';c.textAlign='center';c.font=(i%2?'italic ':'')+'bold 33px sans-serif';
+          c.fillText('LEVEL '+i,0,-37);c.fillText('KEEP WATCH',0,4);c.fillText('MOVE NOW!',0,45);c.restore();
+          const neighbor=left?685:115;c.fillStyle='#fff';c.beginPath();c.ellipse(neighbor,7510,65,41,0,0,Math.PI*2);c.fill();
+          c.fillStyle='#111';c.font='bold 22px sans-serif';c.textAlign='center';c.fillText('EXIT',neighbor,7517);c.restore();
+          return {promise:Promise.resolve(),cancel(){}};
+        }};
+      const point={x:center/800,y:7502/15000,width:390,height:390*15000/800,scale:1};
+      const began=performance.now();
+      try{
+        const result=await ocrJob(mockPage,()=>{},'en-comic',scanAround(point,false,true),point).promise;
+        const hit=nearestBubble(result,point,'en-comic');
+        const text=hit?result.groups[hit.g].words.map(w=>w[0]).join(' '):'';
+        extra.push({i,dark,polygon,rotate,expected,text,ms:Math.round(performance.now()-began),complete:text===expected,neighbor:/EXIT/i.test(text),method:result.method});
+      }catch(e){extra.push({i,expected,text:'',ms:Math.round(performance.now()-began),complete:false,neighbor:false,error:String(e)});}
+    }
+    const extraComplete=extra.filter(x=>x.complete).length,extraNeighbor=extra.filter(x=>x.neighbor).length;
+    const durations=extra.map(x=>x.ms).sort((a,b)=>a-b);
+    const extraStats={count:extra.length,complete:extraComplete,neighbor:extraNeighbor,median:durations[Math.floor(durations.length/2)],p95:durations[Math.ceil(.95*durations.length)-1]};
+
     // The actual mobile app must override Android's green popup; exercise the
     // real select, all selectable palettes, and the navigation button location.
     const settings=document.querySelector('#settings');settings.click();
@@ -127,14 +178,14 @@ window.__bwSmoke=null;
     const persianStart=performance.now(),fa=await ocrJob(pageFor,()=>{},'fa').promise;
     const faText=fa.groups.flatMap(g=>g.words.map(w=>w[0])).join(' ');
     const stats=nativeOcrStats();releaseNativeOcr();
-    window.__bwSmokeText=JSON.stringify({openMs,reads,baseline,themes,changeWorks,backLocated,cacheWorks,coldTranslationMs,repeatedTranslationMs,persian:faText,persianMs:Math.round(performance.now()-persianStart),beforePersian,stats});
-    window.__bwSmoke=Boolean(info.version==='2.3.0-beta.4' && staged.written===3 && model.ok &&
+    window.__bwSmokeText=JSON.stringify({openMs,reads,baseline,fiveReads,fiveComplete,extraStats,extra,themes,changeWorks,backLocated,cacheWorks,coldTranslationMs,repeatedTranslationMs,persian:faText,persianMs:Math.round(performance.now()-persianStart),beforePersian,stats});
+    window.__bwSmoke=Boolean(info.version==='2.3.0-beta.5' && staged.written===3 && model.ok &&
       isSecureContext && cacheWorks && stored.value==='ok' && !navigator.serviceWorker?.controller &&
       size.width===800 && size.height===15000 &&
       /HELLO WORLD/i.test(reads[0].selected) && /I['’]M READY NOW/i.test(reads[1].selected) &&
       !/GO/i.test(reads[1].selected) && /ANOTHER LEVEL/i.test(reads[2].selected) &&
-      /WAIT FOR ME THE DOOR IS OPEN NOW/i.test(reads[3].selected) && reads[3].method==='eng-comic-ocr-v8' && reads[3].stats.isolated &&
-      reads.slice(0,3).filter(r=>r.method==='eng-comic-ocr-v8').length>=2 && themes.every(Boolean) && changeWorks && backLocated &&
+      /WAIT FOR ME THE DOOR IS OPEN NOW/i.test(reads[3].selected) && reads[3].method==='eng-comic-ocr-v9' && reads[3].stats.isolated &&
+      reads.slice(0,3).filter(r=>r.method==='eng-comic-ocr-v9').length>=2 && fiveComplete && extraComplete>=24 && extraNeighbor===0 && themes.every(Boolean) && changeWorks && backLocated &&
       faText.includes('سلام') && beforePersian.created===1 && beforePersian.reused===2);
   }catch(e){window.__bwSmoke=false;window.__bwSmokeError=String(e);}
   finally{if(pdf)await pdf.destroy().catch(()=>{});}

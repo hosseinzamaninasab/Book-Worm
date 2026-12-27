@@ -404,6 +404,29 @@ export const extraLocales=Object.freeze({
     "zh": "为热爱阅读而生。",
     "zh-trad": "為熱愛閱讀而生。"
   },
+  "#about-dedication": {
+    "fa": "این اپ رو تقدیم می‌کنم به عشق زیبام، مهسا.",
+    "de": "Ich widme diese App meiner wunderschönen Liebe, Mahsa.",
+    "ja": "このアプリを、私の美しい愛する人、Mahsa（マフサ）に捧げます。",
+    "fr": "Je dédie cette application à mon bel amour, Mahsa.",
+    "ar": "أهدي هذا التطبيق إلى حبيبتي الجميلة، مهسا.",
+    "ru": "Я посвящаю это приложение моей прекрасной любимой, Махсе (Mahsa).",
+    "ko": "이 앱을 아름다운 나의 사랑, 마흐사(Mahsa)에게 바칩니다.",
+    "zh": "我将这款应用献给我美丽的挚爱 Mahsa。",
+    "zh-trad": "我將這款應用獻給我美麗的摯愛 Mahsa。"
+  },
+  "#native-book-label": {
+    "fa": "کتاب روی دستگاه", "de": "Buch auf dem Gerät", "ja": "端末内の本", "fr": "Livre sur l’appareil",
+    "ar": "الكتاب على الجهاز", "ru": "Книга на устройстве", "ko": "기기에 저장된 책", "zh": "设备上的书籍", "zh-trad": "裝置上的書籍"
+  },
+  "#native-saved-label": {
+    "fa": "ترجمه‌های ذخیره‌شده", "de": "Gespeicherte Übersetzungen", "ja": "保存済みの翻訳", "fr": "Traductions enregistrées",
+    "ar": "الترجمات المحفوظة", "ru": "Сохранённые переводы", "ko": "저장된 번역", "zh": "已保存的译文", "zh-trad": "已儲存的譯文"
+  },
+  "#native-new-label": {
+    "fa": "ترجمه متن جدید", "de": "Neue Texte übersetzen", "ja": "新しい文章の翻訳", "fr": "Traduire un nouveau texte",
+    "ar": "ترجمة نص جديد", "ru": "Перевод нового текста", "ko": "새 텍스트 번역", "zh": "翻译新文本", "zh-trad": "翻譯新文字"
+  },
   "#about-purpose": {
     "fa": "برای ذهن‌های کنجکاو و عاشقان کتاب؛ از کتاب‌های علمی و دانشگاهی تا ادبیات، رمان، کمیک، مانگا، مانهوا و مانها. بخوانید، زبان‌های جدید کشف کنید و با ریتم دلخواه خود از کتاب‌ها لذت ببرید.",
     "de": "Für neugierige Menschen und Bücherfans: von Wissenschaft und Fachbüchern bis zu Literatur, Romanen, Comics, Manga, Manhwa und Manhua. Lies, entdecke Sprachen und genieße Bücher in deinem Tempo.",

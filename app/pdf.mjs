@@ -2,7 +2,7 @@ import {addLine, detectLines, missedLines} from './comic-lines.mjs';
 import {isAndroidNative} from './native-android.mjs';
 import {nativeComicPlugin,scanNativeComic} from './native-comic-ocr.mjs';
 import {createWarmWorkerPool} from './ocr-worker-pool.mjs';
-import {nearestWord} from './hit-test.mjs';
+import {nearestBubble} from './hit-test.mjs';
 import {boostComicContrast, comicDetailRegion, comicPageRegions, comicTextScore, comicWords,
   joinComicParagraphs, mergeComicRegions, recoverShortLine, sameComicWord} from './comic-ocr.mjs';
 import {bookLanguage,japaneseWords, languages, verticalJapaneseGroups} from './languages.mjs';
@@ -112,13 +112,27 @@ if(typeof document!=='undefined') document.addEventListener('visibilitychange',(
   if(document.visibilityState==='hidden')releaseNativeOcr();
 });
 export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, preferNative = true) {
-  let worker, lease, render, nativeComic, rejectCancel, cancelled = false, succeeded=false;
+  let worker, lease, render, nativeComic, rejectCancel, cancelled = false, succeeded=false, cancelError,deadlineTimer;
   const native=isAndroidNative();
+  const began=performance.now(),boundedTap=Boolean(native&&region&&tapPoint),maxPasses=boundedTap?9:Infinity;
+  let renderMs=0,recognizeMs=0,setupMs=0,passes=0,renders=0;
+  const checkedRows=[];
   const cancellation = new Promise((_, reject) => { rejectCancel = reject; });
   const canvas = document.createElement('canvas');
   const requireActive = () => {
-    if (cancelled) throw new DOMException('OCR cancelled', 'AbortError');
+    if (cancelled) throw cancelError||new DOMException('OCR cancelled', 'AbortError');
   };
+  function stopJob(error){
+    if(cancelled)return;
+    cancelled=true;cancelError=error;clearTimeout(deadlineTimer);
+    rejectCancel(error);
+    render?.cancel();
+    if(nativeComic)void Promise.resolve(nativeComic.cancel?.()).catch(()=>{});
+    if(lease){nativeWorkers.release(lease,false);lease=null;worker=undefined;}
+    else if(worker){void worker.terminate();worker=undefined;}
+    canvas.width=canvas.height=0;
+  }
+  if(boundedTap)deadlineTimer=setTimeout(()=>stopJob(new DOMException('OCR timed out','TimeoutError')),14000);
   const promise = (async () => {
     const bounds=pg.getViewport({scale:1});
     if(preferNative && native && region && tapPoint && (language==='en-comic'||language==='en'&&bounds.height/bounds.width>=5)){
@@ -128,7 +142,7 @@ export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, prefer
           const result=await scanNativeComic(pg,region,tapPoint,nativeComic,requireActive,value=>render=value,onProgress);
           requireActive();
           if(result){succeeded=true;return result;}
-        }catch(error){requireActive();} // Bounded local fallback, never send an image.
+        }catch(error){requireActive();if(error?.name==='TimeoutError')throw error;} // Bounded local fallback, never send an image.
         finally{nativeComic=null;}
       }
     }
@@ -161,8 +175,10 @@ export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, prefer
       langPath:vendor.href.replace(/\/$/,''),
       gzip:!native,workerBlobURL:false,cacheMethod:'none',logger
     });
+    const setupStart=performance.now();
     if(native){lease=await nativeWorkers.acquire(languages[language],create,report);worker=lease.worker;}
     else worker=await create(report);
+    setupMs=performance.now()-setupStart;
     requireActive();
 
     async function scan(area, focused = false, contrastOnly = false, singleLine = false, borders = []) {
@@ -175,9 +191,11 @@ export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, prefer
       canvas.width = Math.ceil(vp.width * w) + 2 * pad;
       canvas.height = Math.ceil(vp.height * h) + 2 * pad;
       const context = canvas.getContext('2d', comic ? {willReadFrequently:true} : undefined);
+      const renderStart=performance.now();
       render = pg.render({canvasContext: context, viewport: vp,
         transform: [1, 0, 0, 1, pad - vp.width * x, pad - vp.height * y]});
       await render.promise;
+      renderMs+=performance.now()-renderStart;renders++;
       requireActive();
       if (pad) {
         // PDF.js can paint past the selection. Keep the OCR border clear.
@@ -190,6 +208,7 @@ export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, prefer
 
       const detection = comic && !singleLine && !contrastOnly
         ? detectLines(canvas, {x,y,w,h}, pad) : {regions:[], borders};
+      if(boundedTap&&comic&&!singleLine)checkedRows.push(...detection.regions);
       for (const [left,top,right,bottom,edge] of detection.borders) {
         context.strokeStyle='#fff';
         context.lineWidth=2*edge*vp.width;
@@ -220,7 +239,10 @@ export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, prefer
       };
       const shortPasses=[];
       async function readGroups() {
+        if(passes>=maxPasses)return [];
+        const readStart=performance.now();passes++;
         const {data} = await worker.recognize(canvas, {}, {blocks: true});
+        recognizeMs+=performance.now()-readStart;
         requireActive();
         const blocks = data.blocks || [{paragraphs: data.paragraphs || []}];
         const boxesFor = (tentative=false) => blocks.flatMap(block => vertical
@@ -259,31 +281,9 @@ export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, prefer
       return {groups, usedContrast, retries:missedLines(detection.regions,groups), borders:detection.borders};
     }
 
-    if(native && comic && region && tapPoint){
-      const w=Math.min(region.w,.72),h=Math.min(region.h,.44*base.width/base.height);
-      const tight={x:Math.max(region.x,Math.min(region.x+region.w-w,tapPoint.x-w/2)),
-        y:Math.max(region.y,Math.min(region.y+region.h-h,tapPoint.y-h/2)),w,h};
-      if(w<region.w*.95 || h<region.h*.95){
-        const focused=await scan(tight,true);
-        const found=focused.groups;
-        for(const crop of focused.retries.slice(0,4)){
-          const rescan=await scan(crop,true,false,true,focused.borders);
-          for(const line of rescan.groups)addLine(found,line);
-        }
-        const groups=joinComicParagraphs(found,base.height/base.width);
-        const data={page:pg.pageNumber,method:'eng-comic-ocr-v7',groups};
-        const hit=nearestWord(data,tapPoint,language,14);
-        const selected=hit&&groups[hit.g];
-        // Never stop on a clipped line or a dubious match. Fall back to the
-        // original broad multi-pass scan if the focused bubble is incomplete.
-        if(selected && selected.words.filter(a=>a[5]>=85).length>=2 &&
-            selected.words.every(a=>a[5]>=60 && a[1]>tight.x+w*.04 && a[1]+a[3]<tight.x+w*.96 &&
-              a[2]>tight.y+h*.04 && a[2]+a[4]<tight.y+h*.96) &&
-            !missedLines(focused.retries,found).length){
-          succeeded=true;return data;
-        }
-      }
-    }
+    // A tight native fallback used to return a plausible partial paragraph
+    // before checking the original neighborhood. Always scan the broad
+    // source crop first; the bounded targeted passes below supplement it.
     const areas = (comic||tall) && !region ? comicPageRegions(base.width, base.height) : [region];
     let groups = [];
     for (const area of areas) {
@@ -298,19 +298,21 @@ export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, prefer
         if (matching.some(group => group.words.length > found[0].words.length)) found = matching;
       }
       for (const crop of retries.slice(0, areas.length>1 ? 2 : 5)) {
+        if(passes>=maxPasses)break;
         const rescan = await scan(crop, true, false, true, borders);
         for (const line of rescan.groups) addLine(found, line);
       }
       // On a phone, a tap neighbourhood can span almost the full strip.
       // Read its central bubble again at higher effective resolution, and
       // merge complementary words instead of discarding the first scan.
-      if(comic && region && (region.w>.7 || region.h*base.height>base.width*.42)) {
+      if(comic && region && passes<maxPasses && (region.w>.7 || region.h*base.height>base.width*.42)) {
         const w=Math.min(region.w,.62),h=Math.min(region.h,.36*base.width/base.height);
         if(w<region.w*.95 || h<region.h*.95) {
           const tight={x:region.x+(region.w-w)/2,y:region.y+(region.h-h)/2,w,h};
           const refined=await scan(tight,true);
           for(const group of refined.groups)addLine(found,group);
           for(const crop of refined.retries.slice(0,3)){
+            if(passes>=maxPasses)break;
             const rescan=await scan(crop,true,false,true,refined.borders);
             for(const line of rescan.groups)addLine(found,line);
           }
@@ -319,23 +321,37 @@ export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, prefer
       if (comic) found.sort((a,b)=>a.words[0][2]-b.words[0][2]);
       groups = mergeComicRegions(groups, found);
     }
-    const method = comic ? (native?'eng-comic-ocr-v7':'eng-comic-ocr-v6') : languages[language] + '-ocr';
+    const method = comic ? (native?'eng-comic-ocr-v9':'eng-comic-ocr-v6') : languages[language] + '-ocr';
     const result={page:pg.pageNumber,method,groups:comic?joinComicParagraphs(groups,base.height/base.width):groups};
+    if(boundedTap&&comic){
+      const hit=nearestBubble(result,tapPoint,language),selected=hit&&result.groups[hit.g];
+      let missingRows=0,clipped=false,uncertainWords=0;
+      if(selected){
+        const left=Math.min(...selected.words.map(w=>w[1])),right=Math.max(...selected.words.map(w=>w[1]+w[3]));
+        const top=Math.min(...selected.words.map(w=>w[2])),bottom=Math.max(...selected.words.map(w=>w[2]+w[4]));
+        const lh=Math.max(...selected.words.map(w=>w[4]));
+        clipped=left-region.x<region.w*.035||region.x+region.w-right<region.w*.035||
+          top-region.y<region.h*.035||region.y+region.h-bottom<region.h*.035;
+        const relevant=checkedRows.filter(row=>row.y<bottom+lh*2.2&&row.y+row.h>top-lh*2.2&&
+          Math.min(right,row.x+row.w)-Math.max(left,row.x)>.45*Math.min(right-left,row.w));
+        missingRows=missedLines(relevant,[selected]).length;
+        uncertainWords=selected.words.filter(w=>w[5]<75).length;
+      }
+      const quality={complete:!!selected&&!clipped&&missingRows===0,clipped,isolated:false,missingRows,uncertainWords,
+        disagreements:0,corrected:0,engine:'wasm',renderMs:Math.round(renderMs),recognizeMs:Math.round(recognizeMs),
+        setupMs:Math.round(setupMs),prepMs:Math.max(0,Math.round(performance.now()-began-renderMs-recognizeMs-setupMs)),
+        totalMs:Math.round(performance.now()-began),passes,renders,retries:Math.max(0,passes-1),expanded:false};
+      result.quality=quality;if(selected)selected.quality=quality;
+    }
     succeeded=true;
     return result;
   })().finally(() => {
+    clearTimeout(deadlineTimer);
     canvas.width = canvas.height = 0;
     if(lease){nativeWorkers.release(lease,succeeded&&!cancelled);lease=null;worker=undefined;}
     else if(worker){void worker.terminate();worker=undefined;}
   });
   return {promise: Promise.race([promise, cancellation]), cancel() {
-    if (cancelled) return;
-    cancelled = true;
-    rejectCancel(new DOMException('OCR cancelled', 'AbortError'));
-    render?.cancel();
-    if(nativeComic)void nativeComic.cancel().catch(()=>{});
-    if(lease){nativeWorkers.release(lease,false);lease=null;worker=undefined;}
-    else if(worker){void worker.terminate();worker=undefined;}
-    canvas.width = canvas.height = 0;
+    stopJob(new DOMException('OCR cancelled','AbortError'));
   }};
 }

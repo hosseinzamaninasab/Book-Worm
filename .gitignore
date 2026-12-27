@@ -16,3 +16,4 @@ __pycache__/
 *.sqlite3-*
 private/
 Local/
+quick-reader-demo/
