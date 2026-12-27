@@ -47,7 +47,7 @@ public class BookWormGestureTest {
     }
     private void pair(float[] xy){physicalTap(xy,40);SystemClock.sleep(70);physicalTap(xy,40);}
     private void selectMode(ActivityScenario<MainActivity> scenario,String mode) throws Exception {
-        evaluate(scenario,"(()=>{const el=document.querySelector('#native-translate-tap');el.value='"+mode+"';el.dispatchEvent(new Event('change',{bubbles:true}));window.__bwGestureMode=false;(async()=>{const {get}=await import('./storage.mjs');for(let i=0;i<30;i++){if((await get('prefs','nativeComicTapGesture'))?.value==='"+mode+"'){window.__bwGestureMode=true;return;}await new Promise(r=>setTimeout(r,50));}})();return true;})()");
+        evaluate(scenario,"(()=>{const el=document.querySelector('#native-translate-tap');el.value='"+mode+"';el.dispatchEvent(new Event('change',{bubbles:true}));window.__bwGestureMode=false;(async()=>{const {get}=await import(new URL('./storage.mjs',location.href).href);for(let i=0;i<30;i++){if((await get('prefs','nativeComicTapGesture'))?.value==='"+mode+"'){window.__bwGestureMode=true;return;}await new Promise(r=>setTimeout(r,50));}})();return true;})()");
         waitTrue(scenario,"window.__bwGestureMode===true");
     }
     private void stableBlank(ActivityScenario<MainActivity> scenario,String selector) throws Exception {
