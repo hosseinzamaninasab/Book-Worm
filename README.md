@@ -6,9 +6,26 @@
 
 Created and developed by [Hossein Zamaninasab](https://github.com/hosseinzamaninasab), in collaboration with **Zoro** (AI assistant), from ideas and design to development and testing. Built for curious minds and lovers of science, literature, novels, comics, manga, manhwa and manhua.
 
-[Open Book Worm](https://hosseinzamaninasab.github.io/Book-Worm/) · [Releases](https://github.com/hosseinzamaninasab/Book-Worm/releases) · [Contribute](#contribute)
+[Open Web App](https://hosseinzamaninasab.github.io/Book-Worm/) · **[Download Android APK (2.3.1)](https://github.com/hosseinzamaninasab/Book-Worm/releases/download/android-v2.3.1/Book-Worm-2.3.1.apk)** · [Releases](https://github.com/hosseinzamaninasab/Book-Worm/releases) · [Contribute](#contribute)
 
 <p dir="ltr"><a href="#english" lang="en">English</a> · <a href="#فارسی" lang="fa">فارسی</a> · <a href="#deutsch" lang="de">Deutsch</a> · <a href="#日本語" lang="ja">日本語</a> · <a href="#français" lang="fr">Français</a> · <a href="#العربية" lang="ar">العربية</a> · <a href="#русский" lang="ru">Русский</a> · <a href="#한국어" lang="ko">한국어</a> · <a href="#简体中文" lang="zh-Hans">简体中文</a> · <a href="#繁體中文" lang="zh-Hant">繁體中文</a></p>
+
+## Book Worm for Android
+
+**The first public native Android release is available!** It is a standalone, owner-signed app with bundled local reading and OCR; it does not load the website inside a remote WebView.
+
+| Platform | Get started |
+| --- | --- |
+| Android | **[Download Book Worm 2.3.1 (.apk)](https://github.com/hosseinzamaninasab/Book-Worm/releases/download/android-v2.3.1/Book-Worm-2.3.1.apk)** · [Release notes and verification](https://github.com/hosseinzamaninasab/Book-Worm/releases/tag/android-v2.3.1) |
+| iOS, desktop and browser | [Open Book Worm Web](https://hosseinzamaninasab.github.io/Book-Worm/) |
+
+- Local PDF, DRM-free EPUB, CBZ and image ZIP reader, with long webtoon strips and on-device speech-bubble OCR.
+- Single- or double-tap translation, long-press word selection, quick translation cards, fullscreen and Fit, themes and local backups.
+- OCR works offline. New online translations use MyMemory; saved translations are available offline when you opt in to saving them. No account is required.
+- Requires Android 7.0 (API 24) or newer and Android System WebView 120+. Tested in the Android 15 emulator and on the developer's Redmi K60 Ultra. Other physical models may behave differently.
+- Install the signed APK from GitHub Releases. If you have an earlier development beta, export a full library backup and restore it in the official app before removing the beta.
+
+Android releases and the web edition are versioned independently. The app is currently distributed via GitHub rather than Google Play. Source and build instructions are available at the [Android release tag](https://github.com/hosseinzamaninasab/Book-Worm/tree/android-v2.3.1).
 
 ## Comic, manga and webtoon reader (2.1)
 
@@ -46,7 +63,7 @@ For consistent word lookups, choose **Edit translation → Use for matching word
 2. Select **Import book** and choose a PDF, EPUB, CBZ or ZIP. Set **Book language** and **Translate to** together. For example, read a German textbook in English and a Japanese manga in German. Each book remembers its own destination.
 3. Tap a word or sentence. **Listen** uses your browser’s speech engine in the original language. Save words and notes, hide meanings during review, or export saved words for Anki.
    Choose **Paragraph** to translate a longer passage. Book Worm automatically translates supported split selections and flags differing numbers for review.
-4. On iPhone or iPad, open the site in Safari and choose **Share → Add to Home Screen**. On Android, use the browser’s install menu.
+4. On iPhone or iPad, open the site in Safari and choose **Share → Add to Home Screen**. On Android, install the [official signed APK](https://github.com/hosseinzamaninasab/Book-Worm/releases/tag/android-v2.3.1), or use the browser’s install menu for the web edition.
 
 | Reading a book | Choose |
 | --- | --- |
@@ -138,12 +155,15 @@ If the old cache used a different provider, pass `--cache-provider MODEL BASE_UR
 <li>ترجمه واژه، جمله، پاراگراف یا صفحات انتخابی و خروجی متن دوزبانه و واژه‌های ذخیره‌شده برای Anki.</li>
 </ul>
 
+<h3 dir="rtl" lang="fa">نسخه رسمی اندروید</h3>
+<p dir="rtl" lang="fa">نسخه مستقل و امضاشده Book Worm برای اندروید با تشخیص متن محلی، ترجمه با یک یا دو بار لمس، حالت تمام‌صفحه، تنظیم اندازه نمایش، تم‌های مختلف و امکان تهیه بکاپ کتاب‌ها منتشر شده است. برای نصب به اندروید ۷ یا بالاتر و Android System WebView نسخه ۱۲۰ یا جدیدتر نیاز دارید. <a href="https://github.com/hosseinzamaninasab/Book-Worm/releases/download/android-v2.3.1/Book-Worm-2.3.1.apk"><strong>دانلود مستقیم APK رسمی ۲.۳.۱</strong></a> | <a href="https://github.com/hosseinzamaninasab/Book-Worm/releases/tag/android-v2.3.1">توضیحات انتشار و بررسی اصالت فایل</a>.</p>
+
 <h3 dir="rtl" lang="fa">شروع مطالعه</h3>
 <ol dir="rtl" lang="fa">
 <li><a href="https://hosseinzamaninasab.github.io/Book-Worm/">نسخه آنلاین Book Worm</a> را باز کنید. ترجمه با لمس متن به‌صورت پیش‌فرض فعال است؛ فقط متن انتخاب‌شده به MyMemory ارسال می‌شود. گزینه ذخیره ترجمه‌ها برای مطالعه آفلاین به‌صورت پیش‌فرض خاموش است و می‌توانید از تنظیمات فعالش کنید.</li>
 <li>با گزینه Import book فایل خود را وارد کنید؛ زبان کتاب و زبان مقصد ترجمه (از جمله فارسی) را انتخاب کنید.</li>
 <li>برای مانگا، کمیک یا وب‌تون، حالت نمایش مناسب را از تنظیمات انتخاب کنید. برای ترجمه و انتخاب متن به حالت Study بروید.</li>
-<li>برای نصب روی آیفون و آیپد، در Safari از Share → Add to Home Screen استفاده کنید. در اندروید از منوی نصب مرورگر استفاده کنید.</li>
+<li>برای نصب روی آیفون و آیپد، در Safari از Share → Add to Home Screen استفاده کنید. در اندروید <a href="https://github.com/hosseinzamaninasab/Book-Worm/releases/tag/android-v2.3.1">اپ رسمی</a> را نصب کنید یا برای نسخه وب از منوی نصب مرورگر استفاده کنید.</li>
 </ol>
 
 <h3 dir="rtl" lang="fa">حریم خصوصی و مطالعه آفلاین</h3>
