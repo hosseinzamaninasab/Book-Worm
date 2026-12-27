@@ -18,6 +18,10 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser
+      - name: Web touch gestures and quick translation
+        run: node tests/web-parity-gestures-browser.mjs
+      - name: Web reader Fit and fullscreen controls
+        run: node tests/web-parity-controls-browser.mjs
       - uses: actions/setup-go@v6
         with:
           go-version: '1.25.x'

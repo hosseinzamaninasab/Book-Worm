@@ -1,3 +1,4 @@
+import {mergeSourceEdits} from './source-corrections.mjs';
 const stores = ['books', 'files', 'pdfParts', 'pages', 'learning', 'corrections', 'batches', 'prefs'];
 const partSize = 2 ** 21;
 const indexed = new Set(['pages', 'learning', 'corrections', 'batches']);
@@ -126,7 +127,8 @@ async function merge(book, pdf, backup, parts) {
         const next = {...row, key, book: id};
         if (name === 'pages') {
           t.pages.put({...old, ...next, prepared: next.prepared || old?.prepared, ocr: old?.ocr || next.ocr,
-            active: old?.active || next.active});
+            active: old?.active || next.active,
+            ...((Array.isArray(old?.sourceEdits)||Array.isArray(next.sourceEdits))&&{sourceEdits:mergeSourceEdits(old?.sourceEdits,next.sourceEdits)})});
         } else if (!old || (row.updated || 0) > (old.updated || 0)) {
           t[name].put(next);
         }

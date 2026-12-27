@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 // Single image-only PDF created from original synthetic pixels, never a real book.
-function imagePdf(jpeg,w,h){
+export function imagePdf(jpeg,w,h){
   const stream=Buffer.from('q '+w+' 0 0 '+h+' 0 0 cm /Im0 Do Q\n');
   const obj=[
     Buffer.from('<< /Type /Catalog /Pages 2 0 R >>'),
@@ -60,8 +60,14 @@ export async function webtoonChecks(page){
   const point=await page.locator('.comic-page').evaluate(frame=>{
     const r=frame.getBoundingClientRect();return {x:r.left+r.width*.5,y:r.top+r.height*(7786/15000)};
   });
-  // Clicking the bubble automatically enters study at the same source position.
+  // Click opens quick translation without replacing the original reading layout.
   await page.mouse.click(point.x,point.y);
+  await page.locator('#quick-translation').waitFor({timeout:30000});
+  await page.locator('#quick-translation [data-quick-label=more]').click();
+  await page.locator('.quick-original p').filter({hasText:/I['’]M READY NOW!/i}).waitFor({timeout:60000});
+  assert.ok(!/GO!?/i.test(await page.locator('.quick-original p').textContent()),'neighbor excluded in quick reader');
+  assert.equal(await page.locator('#comic-deck').isVisible(),true);
+  await page.locator('#quick-translation [data-quick-label=study]').click();
   await page.locator('#sheet[data-page="1"] .page-tile canvas').first().waitFor({timeout:30000});
   await page.locator('#term').filter({hasText:/READY/i}).waitFor({timeout:60000});
   await page.locator('[data-mode=paragraph]').click();

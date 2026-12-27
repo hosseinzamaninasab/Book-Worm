@@ -1,3 +1,4 @@
+import {isAndroidNative} from './native-android.mjs';
 import {isTallPage,TiledPage} from './page-tiles.mjs';
 import {canPair, displaySize, isWide, normalizedOffset, stripWindow} from './comic-layout.mjs';
 
@@ -35,8 +36,14 @@ export class ComicDeck {
     return {width:Math.max(120,this.scroll.clientWidth-16),height:Math.max(120,this.scroll.clientHeight-16)};
   }
   async reflow(){
-    if(this.active&&!this.busy&&this.viewSize!==this.scroll.clientWidth+'x'+this.scroll.clientHeight)
-      await this.open(this.page,this.settings,this.offset);
+    if(!this.active||this.busy)return;
+    const size=this.scroll.clientWidth+'x'+this.scroll.clientHeight;
+    if(this.viewSize===size)return;
+    if(this.strip&&this.settings.fit==='width'&&this.viewSize?.split('x')[0]===String(this.scroll.clientWidth)){
+      this.viewSize=size;for(const frame of this.frames.values())frame._tiles?.refresh();this.queueScroll();return;
+    }
+    const anchor=this.strip?this.anchor():{n:this.page,offset:this.offset};
+    await this.open(anchor.n,this.settings,anchor.offset);
   }
   get strip(){return this.settings?.mode==='strip';}
   get spread(){return this.settings?.mode==='spread' && this.scroll.clientWidth>=680;}
@@ -90,14 +97,14 @@ export class ComicDeck {
     this.frames.set(n,figure);return figure;
   }
   resizeFrame(frame,base,width,height,strip) {
-    const fit=displaySize(base,width,height,this.settings.fit,this.settings.zoom,strip);
+    const fit=displaySize(base,width,height,this.settings.fit,this.settings.zoom,false);
     frame.style.width=fit.width+'px';frame.style.height=fit.height+'px';frame._size=fit;
   }
-  stripWidth(){return Math.min(this.dimensions().width,880);}
+  stripWidth(){return Math.min(isAndroidNative()?Math.max(120,this.scroll.clientWidth-parseFloat(getComputedStyle(this.scroll).paddingLeft)-parseFloat(getComputedStyle(this.scroll).paddingRight)):this.dimensions().width,880);}
   topOf(frame){return this.scroll.scrollTop+frame.getBoundingClientRect().top-this.scroll.getBoundingClientRect().top;}
   anchor(){
     if(!this.frames.size)return {n:this.page,offset:this.offset};
-    const root=this.scroll.getBoundingClientRect();const y=root.top+Math.min(root.height*.18,80);
+    const root=this.scroll.getBoundingClientRect();const y=root.top+(isAndroidNative()?1:Math.min(root.height*.18,80));
     let frame=[...this.frames.values()].find(f=>f.getBoundingClientRect().bottom>=y)||[...this.frames.values()].at(-1);
     const rect=frame.getBoundingClientRect();
     return {n:Number(frame.dataset.page),offset:normalizedOffset((root.top-rect.top)/Math.max(1,rect.height))};
@@ -129,13 +136,14 @@ export class ComicDeck {
     }
     // Cancel/evict distant pages. Two new rasterizations at a time; each canvas
     // is capped by both pixel count and the maximum side length.
-    for(const [i,frame] of this.frames)if(Math.abs(i-n)>3){
+    const native=isAndroidNative(),radius=native?1:3;
+    for(const [i,frame] of this.frames)if(Math.abs(i-n)>radius){
       this.tasks.get(i)?.cancel?.();this.tasks.delete(i);
       frame._tiles?.destroy();frame._tiles=null;
       const canvas=frame.querySelector('canvas');if(canvas){canvas.width=canvas.height=0;canvas.remove();}
     }
-    for(const i of [n,n+1,n-1,n+2,n-2,n+3,n-3]){
-      if(this.tasks.size>=2)break;
+    for(const i of (native?[n,n+1,n-1]:[n,n+1,n-1,n+2,n-2,n+3,n-3])){
+      if(this.tasks.size>=(native?1:2))break;
       if(this.frames.has(i)&&!this.tasks.has(i)&&!this.frames.get(i).querySelector('canvas,.page-tiles,.comic-retry'))
         void this.draw(i,this.epoch).finally(()=>{if(this.active&&this.strip)this.queueScroll();});
     }

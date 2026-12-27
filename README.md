@@ -27,16 +27,16 @@ Created and developed by [Hossein Zamaninasab](https://github.com/hosseinzamanin
 
 Android releases and the web edition are versioned independently. The app is currently distributed via GitHub rather than Google Play. Source and build instructions are available at the [Android release tag](https://github.com/hosseinzamaninasab/Book-Worm/tree/android-v2.3.1).
 
-## Comic, manga and webtoon reader (2.1)
+## Comic, manga and webtoon reader (Web 2.4.0)
 
 Import a local CBZ, image ZIP, PDF or EPUB, then choose a reading layout. Existing books keep their previous Study layout until you select a new one in Settings → Comic reader layouts.
 
 - **Manga:** single-page right-to-left, with reversible arrow keys, swipes and optional page-edge taps.
 - **Western comics:** double-page spreads with an optional separate cover. Wide pages stay whole; compact screens automatically use a single page.
 - **Manhwa / Manhua:** seamless vertical scrolling with width fitting, no gaps between image pages, and bounded image loading. The last visible page and its vertical offset are restored.
-- Per-book reading direction, layout, sizing, zoom, dim/grayscale/sepia filters and bookmarked pages. Jump via the progress slider, number input, or chapter folder contents. The full-screen button hides the chrome in comic mode; tap the center, the exit button, or press Escape to return.
-- Select **Study** to return to the same original page and use the existing translation, region OCR and vocabulary features. Comic presentation does not automatically scan surrounding pages.
-- **Long image-only PDFs:** webtoon layout is suggested when a very tall page is detected near the beginning. Sharp viewport bands preserve the original file and avoid scaling a whole strip to a tiny canvas. Tap lettering to OCR the local speech-bubble region in Study, then use **Back to reading** to return near the same spot. Stylized lettering may still need a manual region scan. Offline OCR also supports original Korean and Simplified/Traditional Chinese lettering; select the source language at import.
+- Per-book reading direction, layout, sizing, zoom, dim/grayscale/sepia filters and bookmarked pages. Jump via the progress slider, number input, or chapter folder contents. The full-screen button hides the reader controls in comic reading and Study; use the exit button or Escape to return. Fit switches between width and full-page views.
+- Tap a speech bubble for a quick translation card without leaving the comic page. Choose single- or double-tap translation in Settings → Translation & OCR; long press selects a word. More expands source correction, retry and card positioning. **Study** remains available for detailed region OCR and vocabulary tools. Comic presentation does not automatically scan surrounding pages.
+- **Long image-only PDFs:** webtoon layout is suggested when a very tall page is detected near the beginning. Sharp viewport bands preserve the original file and avoid scaling a whole strip to a tiny canvas. Tap lettering for local speech-bubble OCR and a quick translation; choose Study for detailed work and the compact book icon to return near the same spot. Stylized lettering may still need a manual region scan. Offline OCR also supports original Korean and Simplified/Traditional Chinese lettering; select the source language at import.
 - A full Book Worm backup carries the book's comic preferences, bookmarks and last position. No new cloud service, catalog scraper, or copyrighted sample artwork is included.
 
 This is a local reader for user-provided files. CBR/RAR and animated donghua/video playback are not supported.
@@ -162,7 +162,7 @@ If the old cache used a different provider, pass `--cache-provider MODEL BASE_UR
 <ol dir="rtl" lang="fa">
 <li><a href="https://hosseinzamaninasab.github.io/Book-Worm/">نسخه آنلاین Book Worm</a> را باز کنید. ترجمه با لمس متن به‌صورت پیش‌فرض فعال است؛ فقط متن انتخاب‌شده به MyMemory ارسال می‌شود. گزینه ذخیره ترجمه‌ها برای مطالعه آفلاین به‌صورت پیش‌فرض خاموش است و می‌توانید از تنظیمات فعالش کنید.</li>
 <li>با گزینه Import book فایل خود را وارد کنید؛ زبان کتاب و زبان مقصد ترجمه (از جمله فارسی) را انتخاب کنید.</li>
-<li>برای مانگا، کمیک یا وب‌تون، حالت نمایش مناسب را از تنظیمات انتخاب کنید. برای ترجمه و انتخاب متن به حالت Study بروید.</li>
+<li>برای مانگا، کمیک یا وب‌تون، حالت نمایش مناسب را از تنظیمات انتخاب کنید. با لمس حباب، کارت ترجمه بدون خروج از صفحه باز می‌شود. در تنظیمات می‌توانید یک یا دو بار لمس را انتخاب کنید. حالت Study برای تشخیص و اصلاح دقیق متن نیز همچنان در دسترس است.</li>
 <li>برای نصب روی آیفون و آیپد، در Safari از Share → Add to Home Screen استفاده کنید. در اندروید <a href="https://github.com/hosseinzamaninasab/Book-Worm/releases/tag/android-v2.3.1">اپ رسمی</a> را نصب کنید یا برای نسخه وب از منوی نصب مرورگر استفاده کنید.</li>
 </ol>
 
