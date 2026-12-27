@@ -492,3 +492,7 @@ html[dir=rtl] .panel,html[dir=rtl] dialog{direction:rtl;text-align:start}
 .native-select-option[aria-pressed=true]{color:var(--accent);background:var(--wash);font-weight:700;border-color:var(--accent)}
 .native-select-check{width:22px;height:22px;display:grid;place-items:center;flex:none;border:1px solid var(--line);border-radius:50%;font-weight:700}
 .native-select-option[aria-pressed=true] .native-select-check{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
+
+/* Native comic Study reads physical coordinates on the stable layer; OCR
+   word buttons remain keyboard-focusable but cannot disappear under a touch. */
+:root[data-native-android=true][data-comic-context=true] #sheet .hit{pointer-events:none}

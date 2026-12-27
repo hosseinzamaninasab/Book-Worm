@@ -21,6 +21,10 @@ export const automaticOcrPreference=value=>value!==false;
  * second deliberate tap. Keep scrolling native (no preventDefault until a
  * completed, unmoved touch), and treat a canceled/multi-touch as non-selection. */
 export function installNativeTouchRouter(host,{enabled,eligible,onStart,onTap,onSwipe,onFinish,onCancel,now=()=>performance.now(),targetAt=(x,y)=>document.elementFromPoint(x,y),fallbackDelay=32}={}){
+  // A rendered OCR word may be replaced during the touch. Capture release
+  // at the document, not just the original reading region.
+  const events=host.ownerDocument||host;
+  const inside=target=>Boolean(target&&(!host.contains||host.contains(target)));
   let touch=null,pointer=null,deferred=null,timer=null,recent=null;
   const maxMove=16;
   const clearDeferred=()=>{clearTimeout(timer);timer=null;deferred=null;};
@@ -39,25 +43,28 @@ export function installNativeTouchRouter(host,{enabled,eligible,onStart,onTap,on
       if(onSwipe?.({dx,dy,target,clientX:sample.clientX,clientY:sample.clientY})&&event?.cancelable)event.preventDefault();
       onCancel?.();onFinish?.();return;
     }
-    if(!eligible(target)){onCancel?.();onFinish?.();return;}
+    if(!inside(target)||!eligible(target)){onCancel?.();onFinish?.();return;}
     if(event?.cancelable)event.preventDefault();
     onTap?.({target,clientX:sample.clientX,clientY:sample.clientY,pointerType:'touch'},now()-track.at>=500?'word':'paragraph');
     onFinish?.();
   }
   const byId=(list,id)=>Array.from(list||[]).find(t=>t.identifier===id);
-  host.addEventListener('touchstart',event=>{
+  events.addEventListener('touchstart',event=>{
     if(!enabled())return;
+    if(event.touches.length!==1){if(touch){touch.multi=true;onCancel?.();}return;}
+    // A brand new lone touch cannot be a continuation of an orphaned
+    // prior touch. Recover even if a WebView lost its detached end target.
+    if(touch){cancel(touch);touch=null;}
+    if(!inside(event.target)||!eligible(event.target))return;
     clearDeferred();pointer=null; // native touch is authoritative when present
-    if(touch||event.touches.length!==1){if(touch)touch.multi=true;onCancel?.();return;}
-    if(!eligible(event.target))return;
     const t=event.touches[0];touch=begin(t,event.target,t.identifier);onStart?.();
   },{capture:true,passive:true});
-  host.addEventListener('touchmove',event=>{
+  events.addEventListener('touchmove',event=>{
     if(!touch)return;
     if(event.touches.length!==1)touch.multi=true;
     move(touch,byId(event.touches,touch.id));if(touch.moved||touch.multi)onCancel?.();
   },{capture:true,passive:true});
-  host.addEventListener('touchend',event=>{
+  events.addEventListener('touchend',event=>{
     if(!touch)return;
     const ending=byId(event.changedTouches,touch.id);
     if(!ending){touch.multi=true;onCancel?.();return;}
@@ -65,22 +72,22 @@ export function installNativeTouchRouter(host,{enabled,eligible,onStart,onTap,on
     if(event.touches.length)finished.multi=true;
     finish(finished,ending,event);
   },{capture:true,passive:false});
-  host.addEventListener('touchcancel',event=>{
+  events.addEventListener('touchcancel',event=>{
     const old=touch;touch=null;pointer=null;clearDeferred();cancel(old,old&&byId(event.changedTouches,old.id));
   },{capture:true,passive:true});
-  host.addEventListener('pointerdown',event=>{
+  events.addEventListener('pointerdown',event=>{
     if(!enabled()||event.pointerType!=='touch'||touch)return;
-    if(pointer){pointer.multi=true;onCancel?.();return;}
-    if(event.isPrimary===false||!eligible(event.target))return;
+    if(pointer){if(event.isPrimary===false){pointer.multi=true;onCancel?.();return;}cancel(pointer);pointer=null;}
+    if(event.isPrimary===false||!inside(event.target)||!eligible(event.target))return;
     pointer=begin(event,event.target,event.pointerId);onStart?.();
   },true);
-  host.addEventListener('pointermove',event=>{
+  events.addEventListener('pointermove',event=>{
     if(!touch&&pointer?.id===event.pointerId){move(pointer,event);if(pointer.moved)onCancel?.();}
   },true);
-  host.addEventListener('pointercancel',event=>{
+  events.addEventListener('pointercancel',event=>{
     if(!touch&&pointer?.id===event.pointerId){const old=pointer;pointer=null;cancel(old,event);}
   },true);
-  host.addEventListener('pointerup',event=>{
+  events.addEventListener('pointerup',event=>{
     if(touch||pointer?.id!==event.pointerId)return;
     const old=pointer;pointer=null;
     // Chromium usually dispatches pointerup before touchend. A short wait

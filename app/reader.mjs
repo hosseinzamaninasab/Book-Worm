@@ -395,7 +395,12 @@ function legacyComicOcr(book, data) {
 // speech balloon. Give an existing tap one bounded rescan after upgrading.
 function needsComicRefresh(data) { return (nativeAndroid?/^eng-comic-ocr-v[1-9]$/:/^eng-comic-ocr-v[1-5]$/).test(data?.method||''); }
 
+let nativeBoxesPending=false;
 function boxes() {
+  // A local recognition can finish during a physical tap. Do not remove
+  // its hit target until the reader has delivered the release.
+  if(nativeAndroid&&nativeTouchRouter?.active){nativeBoxesPending=true;return;}
+  nativeBoxesPending=false;
   const fragment = document.createDocumentFragment();
   state.data?.groups.forEach((group, g) => group.words.forEach((word, i) => {
     if (!selectableWord(word, state.book.language, state.data.method)) return;
@@ -1785,7 +1790,7 @@ if(nativeAndroid){
         void handle(()=>stepPage((dx<0?1:-1)*(state.rtlPages?-1:1)));return true;
       }return false;
     },
-    onCancel:()=>nativeTap.clear(),onFinish:()=>resumeNativePreScan()
+    onCancel:()=>nativeTap.clear(),onFinish:()=>{if(nativeBoxesPending)boxes();resumeNativePreScan();}
   });
 }
 on('#scroll','pointerdown', e => {

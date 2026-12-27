@@ -48,3 +48,20 @@ test('pointer-only native WebView fallback handles release, and cancel/multitouc
   at(500);fire('touchstart',{touches:[point()]});fire('touchcancel',{changedTouches:[point()]});assert.equal(actions.length,1);
   at(700);fire('touchstart',{touches:[point()]});at(1300);fire('touchend',{changedTouches:[point()],touches:[]});assert.deepEqual(actions.at(-1),['word',100,100]);
 });
+
+test('document capture completes both taps after OCR replaces the original hit target',()=>{
+  const listeners={},first={id:'old-hit'},replacement={id:'new-layer'},outside={id:'outside'};
+  let target=first,time=10;const taps=[],g=createNativeTapGesture();
+  const doc={addEventListener:(type,fn)=>{listeners[type]=fn;}};
+  const host={ownerDocument:doc,contains:el=>el===target,addEventListener:()=>assert.fail('Release listener must survive the detached word target')};
+  const router=installNativeTouchRouter(host,{enabled:()=>true,eligible:el=>el===target,targetAt:()=>target,now:()=>time,onTap:event=>taps.push(g.accept('double',{scope:'study:1',x:event.clientX,y:event.clientY,now:time})),onCancel:()=>g.clear()});
+  const point={identifier:1,clientX:100,clientY:100};
+  const start=el=>listeners.touchstart({target:el,touches:[point]});
+  const end=el=>listeners.touchend({target:el,changedTouches:[point],touches:[],cancelable:true,preventDefault(){}});
+  start(first);assert.equal(router.active,true);
+  target=replacement;time=50;end(first); // old child gone before document release
+  assert.deepEqual(taps,[false]);assert.equal(router.active,false);
+  time=160;start(replacement);time=200;end(replacement);
+  assert.deepEqual(taps,[false,true]);assert.equal(router.active,false);
+  start(outside);end(outside);assert.deepEqual(taps,[false,true]);
+});
