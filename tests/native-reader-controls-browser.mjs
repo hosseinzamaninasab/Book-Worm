@@ -19,7 +19,7 @@ const browser=await chromium.launch(process.env.BW_CHROMIUM?{executablePath:proc
 const context=await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:390,height:844},deviceScaleFactor:2,serviceWorkers:'block'});
 try{
  const origin='http://127.0.0.1:'+server.address().port;
- await context.addInitScript(()=>{globalThis.__immersive=[];globalThis.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'android',Plugins:{BookWormNative:{stopSpeech:async()=>{},setReaderImmersive:async({enabled})=>{globalThis.__immersive.push(enabled);},info:async()=>({version:'2.3.0-beta.7'})},ComicOcrNative:{warm:async()=>{}}}};});
+ await context.addInitScript(()=>{globalThis.__immersive=[];globalThis.Capacitor={isNativePlatform:()=>true,getPlatform:()=>'android',Plugins:{BookWormNative:{stopSpeech:async()=>{},setReaderImmersive:async({enabled})=>{globalThis.__immersive.push(enabled);},info:async()=>({version:'2.3.1'})},ComicOcrNative:{warm:async()=>{}}}};});
  await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
  const page=await context.newPage();page.on('console',m=>{if(m.type()==='error')console.log(m.text());});page.on('pageerror',e=>console.log(e));await page.goto(origin+'/');
  await page.waitForFunction(()=>document.querySelector('#translation-setup')?.dataset.configured==='true');

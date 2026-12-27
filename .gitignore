@@ -17,3 +17,17 @@ __pycache__/
 private/
 Local/
 quick-reader-demo/
+
+# Never commit release signing material or generated APKs.
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+*.pem
+key.properties
+keystore.properties
+*.apk
+*.aab
+release-artifacts/
+beta-artifacts/
