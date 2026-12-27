@@ -89,7 +89,9 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$candidate" | tee release-artifacts/badging.txt
           grep -q "package: name='io.github.hosseinzamaninasab.bookworm' versionCode='23008' versionName='2.3.1'" release-artifacts/badging.txt
           grep -q "application-label:'Book Worm'" release-artifacts/badging.txt
-          ! grep -q 'application-debuggable' release-artifacts/badging.txt
+          if grep -q 'application-debuggable' release-artifacts/badging.txt; then
+            echo 'Public APK must not be debuggable'; exit 1
+          fi
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 "$candidate"
           if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$candidate"; then
             echo "Unexpected signature on unsigned candidate"; exit 1
@@ -98,8 +100,14 @@ jobs:
           import hashlib, zipfile
           from pathlib import Path
           with zipfile.ZipFile('beta-artifacts/Book-Worm-2.3.1-development.apk') as test, zipfile.ZipFile('release-artifacts/Book-Worm-2.3.1-unsigned.apk') as release:
+              # Android Gradle Plugin emits compiled ART baseline profiles only
+              # in optimized release packaging. They are not reader data or native code.
+              profiles={'assets/dexopt/baseline.prof','assets/dexopt/baseline.profm'}
+              assert profiles <= set(release.namelist())
+              assert not profiles.intersection(test.namelist())
+              assert all(release.getinfo(name).file_size > 0 for name in profiles)
               def payload(z):
-                  return {name: hashlib.sha256(z.read(name)).hexdigest() for name in z.namelist() if not name.endswith('/') and name.startswith(('assets/', 'lib/'))}
+                  return {name: hashlib.sha256(z.read(name)).hexdigest() for name in z.namelist() if not name.endswith('/') and name.startswith(('assets/', 'lib/')) and name not in profiles}
               left,right=payload(test),payload(release)
               assert left == right, (set(left)^set(right), [k for k in left.keys() & right.keys() if left[k]!=right[k]])
               assert not [n for n in release.namelist() if n.lower().endswith(('.pdf','.epub','.cbz','.smartbook','.keystore','.jks','.p12','.pem','.key'))]
