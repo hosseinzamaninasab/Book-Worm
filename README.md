@@ -1,4 +1,4 @@
-[![Book Worm — yellow reading glasses resting on an open book](app/assets/book-worm-cover.png)](https://hosseinzamaninasab.github.io/Book-Worm/)
+[![Book Worm — Read. Tap. Translate. Open-source reader for web and Android.](docs/book-worm-readme-banner.png)](https://hosseinzamaninasab.github.io/Book-Worm/)
 
 # Book Worm
 
