@@ -2,13 +2,37 @@
 
 # Book Worm
 
-**Read PDF textbooks, EPUB novels and CBZ comics in one place. Tap a word to hear it, translate a sentence, and return later to review what you saved.**
+**One reading space for textbooks, novels, manga and webtoons. Install it like an app, open your own books, and translate individual words or dialogue without leaving the page.**
 
 Created and developed by [Hossein Zamaninasab](https://github.com/hosseinzamaninasab), in collaboration with **Zoro** (AI assistant), from ideas and design to development and testing. Built for curious minds and lovers of science, literature, novels, comics, manga, manhwa and manhua.
 
 [Open Web App](https://hosseinzamaninasab.github.io/Book-Worm/) · **[Download Android APK (2.3.1)](https://github.com/hosseinzamaninasab/Book-Worm/releases/download/android-v2.3.1/Book-Worm-2.3.1.apk)** · [Releases](https://github.com/hosseinzamaninasab/Book-Worm/releases) · [Contribute](#contribute)
 
 <p dir="ltr"><a href="#english" lang="en">English</a> · <a href="#فارسی" lang="fa">فارسی</a> · <a href="#deutsch" lang="de">Deutsch</a> · <a href="#日本語" lang="ja">日本語</a> · <a href="#français" lang="fr">Français</a> · <a href="#العربية" lang="ar">العربية</a> · <a href="#русский" lang="ru">Русский</a> · <a href="#한국어" lang="ko">한국어</a> · <a href="#简体中文" lang="zh-Hans">简体中文</a> · <a href="#繁體中文" lang="zh-Hant">繁體中文</a></p>
+
+## Why Book Worm?
+
+Book Worm is built for reading first. Instead of switching between a document viewer, a translation website and a vocabulary notebook, readers can do all three in one place.
+
+- **Open instantly, install when you want.** Use the web edition in a browser on desktop, tablet or phone, or install it as a Progressive Web App (PWA) with its own window and launcher icon. Browser-managed installation generally does not require administrator privileges or a separate desktop installer; on managed work or school computers, availability depends on the organization's browser and security policies.
+- **Bring your own library.** Read local PDF, DRM-free EPUB, CBZ and image ZIP files. Scientific textbooks, novels, comics, manga, manhwa and manhua have purpose-built reading layouts rather than a single generic PDF viewer.
+- **Translate within the story.** Tap or double-tap text and speech bubbles for a compact translation card; long-press for a word. Review or correct the recognized source in place. No copying dialogue into another app.
+- **Local OCR, sharp long pages.** Text recognition runs on the device, including image-only pages and supported Persian, Japanese, Korean and Chinese text. Very tall webtoon pages render in viewport-sized bands using the original file rather than recompressing an entire strip.
+- **Keep reading from where you left off.** Each book remembers its reading position, layout, direction, bookmarks and translation language. Local backups can move books and study data between supported devices and editions.
+- **Language learning is part of the reader.** Listen to supported speech voices, save vocabulary, review notes, export words to Anki and prepare selected translations for offline reading. The main interface supports ten languages, including Persian with RTL layout.
+- **Free, open source and lightweight to start.** No required Book Worm account, browser extension, API-key setup or separate AI server for the standard reading and translation workflow. Offline reading and OCR work after the web app's initial setup; new online translations require internet access and are subject to MyMemory's limits. An optional private AI server is available for advanced users.
+
+Book Worm combines an installable cross-platform reader, local OCR and on-page translation. It isn't a bulk book-translation exporter or a browser page translator; its focus is the reading experience, with acknowledged limits for difficult lettering and machine translation.
+
+### Install the web edition on a computer
+
+1. Open [Book Worm](https://hosseinzamaninasab.github.io/Book-Worm/) in Chrome or Microsoft Edge.
+2. Select the install icon in the address bar if shown, or use the browser's **Install page as app** / **Install this site as an app** option.
+3. Launch Book Worm from your app launcher, Start menu or desktop shortcut (depending on your browser and operating system).
+
+The installed PWA runs within the browser's security model and keeps its local data in the browser profile. It is not a system-wide native installation and does not bypass company policies. Keep a full backup before clearing site data or changing profiles.
+
+[Chrome web app installation](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DDesktop) · [Microsoft Edge PWAs](https://learn.microsoft.com/microsoft-edge/progressive-web-apps/ux)
 
 ## Book Worm for Android
 
@@ -145,6 +169,15 @@ If the old cache used a different provider, pass `--cache-provider MODEL BASE_UR
 ## فارسی
 
 <p dir="rtl" lang="fa"><strong>Book Worm (بوک ورم)</strong> یک کتاب‌خوان چندزبانه و قابل نصب روی گوشی، تبلت و کامپیوتر است. می‌توانید کتاب‌های درسی، رمان‌ها، مانگا، مانهوا، مانها و کمیک‌ها را در قالب PDF، EPUB، CBZ و ZIP مطالعه کنید.</p>
+
+<h3 dir="rtl" lang="fa">چرا Book Worm؟</h3>
+<ul dir="rtl" lang="fa">
+<li><strong>نصب روی کامپیوتر بدون فایل نصبی جداگانه:</strong> نسخه وب به شکل PWA در Chrome و Edge قابل نصب است و مثل یک برنامه مستقل با آیکون و پنجره اختصاصی اجرا می‌شود. نصب در سطح حساب کاربر معمولا به دسترسی مدیر نیاز ندارد؛ در سیستم‌های عضو دامنه، سیاست‌های سازمان تعیین‌کننده‌اند.</li>
+<li><strong>مطالعه و ترجمه در یک محیط:</strong> واژه یا حباب گفتگو را لمس کنید؛ ترجمه بدون خروج از صفحه نمایش داده می‌شود. برای کمیک و مانهوا امکان انتخاب یک یا دو بار لمس وجود دارد.</li>
+<li><strong>OCR محلی و وضوح تصویر:</strong> فایل‌ها روی دستگاه باقی می‌مانند، تصاویر بلند با کیفیت اصلی در بخش‌های قابل مشاهده رندر می‌شوند و امکان اصلاح متن تشخیص داده‌شده وجود دارد.</li>
+<li><strong>یک کتابخانه برای همه نوع مطالعه:</strong> از کتاب‌های علمی و رمان تا مانگا، مانهوا و مانها؛ همراه با حالت‌های نمایش اختصاصی، نشانک، موقعیت مطالعه، مرور واژگان و بکاپ قابل انتقال.</li>
+<li><strong>شروع آسان و رایگان:</strong> بدون حساب اجباری یا کلید API شخصی، با پشتیبانی از فارسی و رابط راست‌چین. ترجمه آنلاین تابع اتصال اینترنت و محدودیت ارائه‌دهنده است.</li>
+</ul>
 
 <h3 dir="rtl" lang="fa">امکانات</h3>
 <ul dir="rtl" lang="fa">
