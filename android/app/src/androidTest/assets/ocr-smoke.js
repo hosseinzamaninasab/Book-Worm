@@ -211,7 +211,7 @@ window.__bwSmoke=null;
     const defaultAutoOcr=document.querySelector('#auto-ocr').checked;
     const nativeWarm=await globalThis.Capacitor.Plugins.ComicOcrNative.warm().then(()=>true,()=>false);
     window.__bwSmokeText=JSON.stringify({fiveComplete,extraStats,fontStats,defaultAutoOcr,nativeWarm,openMs,baseline:baseline.map(({expected,selected,ms})=>({expected,selected,ms})),reads:reads.map(({expected,selected,ms})=>({expected,selected,ms})),fiveReads:fiveReads.map(({zoom,y,selected,ms})=>({zoom,y,selected,ms})),themes,changeWorks,backLocated,cacheWorks,coldTranslationMs,repeatedTranslationMs,persian:faText,persianMs:Math.round(performance.now()-persianStart),beforePersian,stats,fontCases,extra});
-    window.__bwSmoke=Boolean(info.version==='2.3.1' && staged.written===3 && model.ok &&
+    window.__bwSmoke=Boolean(info.version==='2.3.2' && info.packageId==='io.github.hosseinzamaninasab.bookworm.dev' && document.querySelector('#about-version')?.textContent==='2.3.2' && staged.written===3 && model.ok &&
       isSecureContext && cacheWorks && stored.value==='ok' && !navigator.serviceWorker?.controller &&
       size.width===800 && size.height===15000 &&
       /HELLO WORLD/i.test(reads[0].selected) && /I['’]M READY NOW/i.test(reads[1].selected) &&

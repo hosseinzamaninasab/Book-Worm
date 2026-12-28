@@ -61,7 +61,7 @@ function warmOnlineTranslation(){
 
 const comicActive = () => state.comic.mode !== 'study' && Boolean(state.book);
 const comicContext=()=>Boolean(state.book&&(comicActive()||state.returnComic||state.book.format==='cbz'||['en-comic','ja-vertical'].includes(state.book.language)));
-const nativeComicGestureActive=()=>nativeAndroid&&comicContext();
+const nativeReadingGestureActive=()=>nativeAndroid&&Boolean(state.book&&!$('#reader').hidden);
 const refreshSettings=()=>void refreshNativeSettings({book:state.book,target:state.target,allowOnline:state.allowOnline,saveOffline:state.saveOffline});
 let quick=null,sourceCorrectButton=null,sourceCorrectionDialog=null;
 if(nativeAndroid){
@@ -721,7 +721,7 @@ async function openBook(id) {
 
 function syncZoom() {
   const zoom=comicActive()?state.comic.zoom:state.zoom;
-  if(nativeAndroid&&comicContext()){
+  if(nativeAndroid&&state.book){
     const pageFit=comicActive()?state.comic.fit!=='width':state.fitPage;
     const next=zoom!==1||pageFit?'Fit width':'Fit page';
     set('#fit',zoom!==1?'Fit ↔':pageFit?'Fit ↕':'Fit ↔');
@@ -1365,22 +1365,26 @@ function nativeComicTap(e,mode='paragraph'){
   else if(!deck.strip&&state.comic.tap&&state.comic.zoom<=1&&(x<.25||x>.75)&&state.nativeTapMode==='single')void handle(()=>stepPage((x>.75?1:-1)*(state.rtlPages?-1:1)));
 }
 function nativeStudyTap(e,gesture='paragraph'){
-  if(!nativeComicGestureActive()||comicActive()||!regionLayer.hidden||Number(sheet.dataset.page)!==state.page)return;
+  if(!nativeReadingGestureActive()||comicActive()||!regionLayer.hidden||Number(sheet.dataset.page)!==state.page)return;
   const point=pointInFrame(sheet,e.clientX,e.clientY,viewport?.scale||1);
   if(!point||point.x<0||point.x>1||point.y<0||point.y>1)return;
+  const comic=comicContext();
+  const mode=gesture==='word'?'word':state.mode;
+  const direct=e.target.closest('.hit');
+  const nearby=(comic&&mode==='paragraph'?nearestBubble(state.data,point,state.book.language):nearestWord(state.data,point,state.book.language,comic?9:7))||
+    (comic&&nearestBubble(state.data,point,state.book.language))||
+    (direct&&{g:Number(direct.dataset.g),w:Number(direct.dataset.i)});
+  // Ordinary text pages pair only taps on the same word. A blank margin
+  // cannot arm the next tap or start an unnecessary OCR scan.
+  if(!nearby&&(looksBlank(sheet,point)||(!comic&&/^(pdf|epub)-text(?:-v[0-9]+)?$/.test(state.data?.method||'')&&state.data.groups.some(group=>group.words.length)))){
+    nativeTap.clear();return;
+  }
   pauseNativePreScan();
-  if(!acceptedNativeSelection(e,'study:'+state.book.key+':'+state.page,gesture==='word')){resumeNativePreScan();return;}
+  const scope='study:'+state.book.key+':'+state.page+(comic?'':nearby?':'+nearby.g+':'+nearby.w:':region');
+  if(!acceptedNativeSelection(e,scope,gesture==='word')){resumeNativePreScan();return;}
   if(gesture==='word'){state.mode='word';press('[data-mode]','mode',state.mode);}
   clearTimeout(pendingScan);
-  const direct=e.target.closest('.hit');
-  const nearby=(state.mode==='paragraph'?nearestBubble(state.data,point,state.book.language):nearestWord(state.data,point,state.book.language,9))||
-    // In a comic Study layout a finger can land in the known balloon's
-    // whitespace. Select its nearest word, never an unrelated balloon.
-    nearestBubble(state.data,point,state.book.language)||
-    (direct&&{g:Number(direct.dataset.g),w:Number(direct.dataset.i)});
   if(nearby&&!needsComicRefresh(state.data)){void handle(()=>pick(nearby.g,nearby.w));return;}
-  // White page margins and empty areas are not reading gestures.
-  if(!nearby&&looksBlank(sheet,point))return;
   resetSelection();decorateBoxes();toast('Reading text near your tap…');
   const vertical=state.book.language==='ja-vertical';
   void recognize(state.page,false,true,scanAround(point,vertical,state.tallCurrent||state.book.language==='en-comic'||['ko','zh'].includes(bookLanguage(state.book.language))),undefined,point);
@@ -1445,7 +1449,7 @@ function resetReaderFit(mode='width'){
   void handle(async()=>{await paint();if(offset!==null){const next=sheet.getBoundingClientRect();scroll.scrollTop+=next.top-root.top+offset*next.height;state.studyTiles?.refresh();}});
 }
 on('#fit','click', () => {
-  if(nativeAndroid&&comicContext()){const zoom=comicActive()?state.comic.zoom:state.zoom, pageFit=comicActive()?state.comic.fit!=='width':state.fitPage;resetReaderFit(zoom!==1||pageFit?'width':'page');return;}
+  if(nativeAndroid&&state.book){const zoom=comicActive()?state.comic.zoom:state.zoom, pageFit=comicActive()?state.comic.fit!=='width':state.fitPage;resetReaderFit(zoom!==1||pageFit?'width':'page');return;}
   resetReaderFit('width');
 });
 on('#fit-page','click', () => {
@@ -1556,7 +1560,7 @@ on('#restore','click', () => handle(async () => {
 on('#sheet','click', e => {
   if (!state.book || !regionLayer.hidden) return;
   const direct = e.target.closest('.hit');
-  if(nativeComicGestureActive()){
+  if(nativeReadingGestureActive()){
     // Keyboard activation of an individual word remains explicit and accessible.
     if(direct&&!e.detail){void handle(()=>pick(Number(direct.dataset.g),Number(direct.dataset.i)));return;}
     if(e.detail&&!nativeTouchRouter?.ignoreClick(e))nativeStudyTap(e);
@@ -1784,7 +1788,7 @@ window.addEventListener('keydown', e => {
 let touch, lastTap, pendingScan, suppressClick = 0;
 if(nativeAndroid){
   nativeTouchRouter=installNativeTouchRouter(scroll,{
-    enabled:nativeComicGestureActive,
+    enabled:nativeReadingGestureActive,
     eligible:target=>Boolean(target?.closest&&(comicActive()?target.closest('#comic-deck')&&!target.closest('button'):regionLayer.hidden&&target.closest('#sheet'))),
     onStart:()=>{clearTimeout(pendingScan);pauseNativePreScan();},
     onTap:(event,mode)=>{if(comicActive())nativeComicTap(event,mode);else nativeStudyTap(event,mode);},
@@ -1797,7 +1801,7 @@ if(nativeAndroid){
   });
 }
 on('#scroll','pointerdown', e => {
-  if(nativeComicGestureActive())return;
+  if(nativeReadingGestureActive())return;
   clearTimeout(pendingScan);
   if(nativeAndroid)pauseNativePreScan();
   if (e.pointerType !== 'touch') { lastTap = null; return; }
@@ -1805,10 +1809,10 @@ on('#scroll','pointerdown', e => {
   touch = {id:e.pointerId,x:e.clientX,y:e.clientY,multi:false,moved:false,t:performance.now()};
 });
 on('#scroll','pointermove',e=>{
-  if(nativeComicGestureActive())return;
+  if(nativeReadingGestureActive())return;
   if(nativeAndroid&&touch?.id===e.pointerId&&Math.hypot(e.clientX-touch.x,e.clientY-touch.y)>12){touch.moved=true;nativeTap.clear();}
 });
-on('#scroll','pointercancel', e => { if(nativeComicGestureActive())return;if (touch?.id === e.pointerId) touch = null;if(nativeAndroid){nativeTap.clear();resumeNativePreScan();} });
+on('#scroll','pointercancel', e => { if(nativeReadingGestureActive())return;if (touch?.id === e.pointerId) touch = null;if(nativeAndroid){nativeTap.clear();resumeNativePreScan();} });
 let nativeScrollX=scroll.scrollLeft,nativeScrollY=scroll.scrollTop;
 scroll.addEventListener('scroll',()=>{
   if(nativeAndroid){
@@ -1818,7 +1822,7 @@ scroll.addEventListener('scroll',()=>{
   }
 },{passive:true});
 on('#scroll','pointerup', e => {
-  if(nativeComicGestureActive())return;
+  if(nativeReadingGestureActive())return;
   if (e.pointerType !== 'touch' || touch?.id !== e.pointerId) return;
   const start = touch;
   touch = null;
@@ -1842,7 +1846,7 @@ on('#scroll','pointerup', e => {
     fit((comicActive()?state.comic.zoom:state.zoom) > 1 ? 1 : 1.85, {x:e.clientX,y:e.clientY});
   } else lastTap = {t: now,x:e.clientX,y:e.clientY};
 });
-on('#scroll','contextmenu',e=>{if(nativeComicGestureActive())e.preventDefault();});
+on('#scroll','contextmenu',e=>{if(nativeReadingGestureActive())e.preventDefault();});
 on('#scroll','dblclick', e => {
   if(nativeAndroid){e.preventDefault();return;}
   clearTimeout(pendingScan);

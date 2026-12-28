@@ -496,3 +496,12 @@ html[dir=rtl] .panel,html[dir=rtl] dialog{direction:rtl;text-align:start}
 /* Native comic Study reads physical coordinates on the stable layer; OCR
    word buttons remain keyboard-focusable but cannot disappear under a touch. */
 :root[data-native-android=true][data-comic-context=true] #sheet .hit{pointer-events:none}
+
+/* Native reading uses the same coordinate-based touch router for books and comics.
+ * Keyboard activation of an individual text hit remains accessible. */
+@media (pointer:coarse){:root[data-native-android=true] #sheet .hit{pointer-events:none}}
+:root[data-native-android=true] #fit-page{display:none}
+:root[data-native-android=true] .controls,:root[data-native-android=true] .controls button,
+:root[data-native-android=true] .comic-tools button,:root[data-native-android=true] .head-actions button{
+  touch-action:manipulation
+}

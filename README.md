@@ -15,7 +15,7 @@ Created and developed by [Hossein Zamaninasab](https://github.com/hosseinzamanin
 
 The Android edition brings the reader to a dedicated app, with local comic-bubble OCR, PDF/webtoon rendering, single- or double-tap translation, full-screen reading, Fit controls, themes and local library backups. The app works with your own PDF, DRM-free EPUB, CBZ and image ZIP files. New translations need internet; saved translations and bundled OCR work offline.
 
-**Release candidate:** [Android build, requirements and release guide](ANDROID-RELEASE.md). The official, owner-signed APK is not published yet. Do not install an unsigned or development artifact as a public release. The web app remains available separately.
+**Stable Android download:** [Android 2.3.1](https://github.com/hosseinzamaninasab/Book-Worm/releases/tag/android-v2.3.1). **Android 2.3.2 candidate:** [Android build, requirements and release guide](ANDROID-RELEASE.md). The new candidate is not a public release; do not install an unsigned or development artifact as a public release. The web app remains available separately.
 
 نسخه اندروید Book Worm برای مطالعه کتاب، مانگا، مانهوا و کمیک طراحی شده است. تشخیص متن روی گوشی انجام می‌شود و ترجمه آنلاین و مرور ترجمه‌های ذخیره‌شده را پشتیبانی می‌کند. نسخه رسمی پس از امضا و بررسی منتشر خواهد شد.
 

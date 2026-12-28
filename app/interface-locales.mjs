@@ -298,7 +298,7 @@ export const extraLocales=Object.freeze({
     "zh-trad": "管理文字辨識與線上翻譯。"
   },
   "#native-translate-tap-label": {
-    "fa":"حرکت ترجمه در کمیک", "de":"Übersetzungsgeste im Comic", "ja":"コミック翻訳のジェスチャー", "fr":"Geste de traduction en BD", "ar":"إيماءة الترجمة في القصص المصورة", "ru":"Жест перевода в комиксах", "ko":"만화 번역 제스처", "zh":"漫画翻译手势", "zh-trad":"漫畫翻譯手勢"
+    "fa":"حرکت ترجمه", "de":"Übersetzungsgeste", "ja":"翻訳のジェスチャー", "fr":"Geste de traduction", "ar":"إيماءة الترجمة", "ru":"Жест перевода", "ko":"번역 제스처", "zh":"翻译手势", "zh-trad":"翻譯手勢"
   },
   "#native-tap-single": {
     "fa":"یک لمس", "de":"Einmal tippen", "ja":"シングルタップ", "fr":"Un appui", "ar":"نقرة واحدة", "ru":"Одно касание", "ko":"한 번 누르기", "zh":"单击", "zh-trad":"單點"

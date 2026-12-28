@@ -49,16 +49,15 @@ jobs:
         run: |
           set -eu
           mkdir -p beta-artifacts
-          cp android/app/build/outputs/apk/debug/app-debug.apk beta-artifacts/Book-Worm-2.3.1-development.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk beta-artifacts/Book-Worm-2.3.2-development.apk
           cp android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk beta-artifacts/Book-Worm-androidTest.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs beta-artifacts/Book-Worm-2.3.1-development.apk
-          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging beta-artifacts/Book-Worm-2.3.1-development.apk | tee beta-artifacts/badging.txt
-          grep -q "package: name='io.github.hosseinzamaninasab.bookworm.dev'" beta-artifacts/badging.txt
-          grep -q "versionName='2.3.1'" beta-artifacts/badging.txt
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs beta-artifacts/Book-Worm-2.3.2-development.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging beta-artifacts/Book-Worm-2.3.2-development.apk | tee beta-artifacts/badging.txt
+          grep -q "package: name='io.github.hosseinzamaninasab.bookworm.dev' versionCode='23009' versionName='2.3.2'" beta-artifacts/badging.txt
           python - <<'PY'
           import json, gzip, hashlib, zipfile
           from pathlib import Path
-          with zipfile.ZipFile('beta-artifacts/Book-Worm-2.3.1-development.apk') as apk:
+          with zipfile.ZipFile('beta-artifacts/Book-Worm-2.3.2-development.apk') as apk:
               names=set(apk.namelist())
               required={'assets/public/index.html','assets/public/reader.mjs','assets/public/native-android.mjs','assets/public/vendor/eng.traineddata','assets/public/vendor/fas.traineddata','assets/public/assets/book-worm-cover.png','assets/capacitor.config.json'}
               required.update({'lib/arm64-v8a/libtesseract.so','lib/x86_64/libtesseract.so'})
@@ -78,16 +77,16 @@ jobs:
               assert not [n for n in names if n.lower().endswith(('.pdf','.epub','.cbz','.smartbook','.keystore','.jks'))]
               print('Packaged original reader, local OCR and private-by-default native container verified.')
           PY
-          (cd beta-artifacts && sha256sum Book-Worm-2.3.1-development.apk > SHA256SUMS.txt)
+          (cd beta-artifacts && sha256sum Book-Worm-2.3.2-development.apk > SHA256SUMS.txt)
       - name: Verify the unsigned public candidate
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release-artifacts
-          cp android/app/build/outputs/apk/release/app-release-unsigned.apk release-artifacts/Book-Worm-2.3.1-unsigned.apk
-          candidate=release-artifacts/Book-Worm-2.3.1-unsigned.apk
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk release-artifacts/Book-Worm-2.3.2-unsigned.apk
+          candidate=release-artifacts/Book-Worm-2.3.2-unsigned.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$candidate" | tee release-artifacts/badging.txt
-          grep -q "package: name='io.github.hosseinzamaninasab.bookworm' versionCode='23008' versionName='2.3.1'" release-artifacts/badging.txt
+          grep -q "package: name='io.github.hosseinzamaninasab.bookworm' versionCode='23009' versionName='2.3.2'" release-artifacts/badging.txt
           grep -q "application-label:'Book Worm'" release-artifacts/badging.txt
           if grep -q 'application-debuggable' release-artifacts/badging.txt; then
             echo 'Public APK must not be debuggable'; exit 1
@@ -99,7 +98,7 @@ jobs:
           python - <<'PY2'
           import hashlib, zipfile
           from pathlib import Path
-          with zipfile.ZipFile('beta-artifacts/Book-Worm-2.3.1-development.apk') as test, zipfile.ZipFile('release-artifacts/Book-Worm-2.3.1-unsigned.apk') as release:
+          with zipfile.ZipFile('beta-artifacts/Book-Worm-2.3.2-development.apk') as test, zipfile.ZipFile('release-artifacts/Book-Worm-2.3.2-unsigned.apk') as release:
               # Android Gradle Plugin emits compiled ART baseline profiles only
               # in optimized release packaging. They are not reader data or native code.
               profiles={'assets/dexopt/baseline.prof','assets/dexopt/baseline.profm'}
@@ -113,7 +112,7 @@ jobs:
               assert not [n for n in release.namelist() if n.lower().endswith(('.pdf','.epub','.cbz','.smartbook','.keystore','.jks','.p12','.pem','.key'))]
           PY2
           git rev-parse HEAD > release-artifacts/SOURCE-COMMIT.txt
-          (cd release-artifacts && sha256sum Book-Worm-2.3.1-unsigned.apk > SHA256SUMS.txt)
+          (cd release-artifacts && sha256sum Book-Worm-2.3.2-unsigned.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: Book-Worm-Android-release-UNSIGNED
@@ -124,7 +123,7 @@ jobs:
         with:
           name: Book-Worm-Android-beta
           path: |
-            beta-artifacts/Book-Worm-2.3.1-development.apk
+            beta-artifacts/Book-Worm-2.3.2-development.apk
             beta-artifacts/SHA256SUMS.txt
             beta-artifacts/badging.txt
           retention-days: 14
@@ -207,7 +206,7 @@ jobs:
         run: |
           set -euxo pipefail
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          timeout 90s adb install -r artifacts/Book-Worm-2.3.1-development.apk
+          timeout 90s adb install -r artifacts/Book-Worm-2.3.2-development.apk
           timeout 90s adb install -r artifacts/Book-Worm-androidTest.apk
           timeout 30s adb shell cmd connectivity airplane-mode enable
           timeout 20s adb shell svc wifi disable
@@ -316,6 +315,8 @@ jobs:
         run: node tests/beta6-gestures-browser.mjs
       - name: Native reader Fit and full-screen controls
         run: node tests/native-reader-controls-browser.mjs
+      - name: Ordinary PDF and EPUB Study touch gestures and Fit
+        run: node tests/native-study-text-browser.mjs
       - name: Quick reading interaction, storage, and delayed-response checks
         run: node tests/native-quick-reader-browser.mjs
       - uses: actions/upload-artifact@v4
