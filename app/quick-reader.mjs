@@ -90,7 +90,11 @@ function button(key){
 }
 export function looksBlank(frame,point){
   const r=frame.getBoundingClientRect(),x=r.left+point.x*r.width,y=r.top+point.y*r.height;
-  for(const canvas of frame.querySelectorAll('canvas')){
+  // Some WebKit builds intermittently expose DOM collections without an
+  // iterator. Index the NodeList rather than depending on Symbol.iterator.
+  const canvases=frame.querySelectorAll('canvas');
+  for(let i=0;i<canvases.length;i++){
+    const canvas=canvases[i];
     const b=canvas.getBoundingClientRect();
     if(x<b.left||x>b.right||y<b.top||y>b.bottom||!b.width||!b.height||!canvas.width||!canvas.height)continue;
     try{
@@ -190,7 +194,9 @@ export class QuickReader {
     return key==='incomplete'?(incompleteCopy[code]||incompleteCopy.en):Object.hasOwn(detailKeys,key)?(detailLabels[code]||detailLabels.en)[detailKeys[key]]:(labels[code]||labels.en)[L[key]];
   }
   localize(){
-    for(const node of this.card.querySelectorAll('[data-quick-label]')){
+    const nodes=this.card.querySelectorAll('[data-quick-label]');
+    for(let i=0;i<nodes.length;i++){
+      const node=nodes[i];
       const text=this.t(node.dataset.quickLabel);
       if(node===this.closeBtn){node.setAttribute('aria-label',text);node.title=text;}
       else node.textContent=text;

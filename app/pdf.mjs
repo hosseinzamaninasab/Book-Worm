@@ -55,11 +55,29 @@ export async function openPdf(blob) {
   }
 }
 
+// Safari/WebKit versions without ReadableStream's async iterator cannot use
+// PDF.js getTextContent(), which internally uses `for await ... of`.
+// Read the same public PDF.js stream with its standard reader instead.
+async function readPdfTextContent(pg) {
+  if(typeof ReadableStream.prototype[Symbol.asyncIterator]==='function'||!pg.streamTextContent||await pg.getXfa?.())return pg.getTextContent();
+  const reader=pg.streamTextContent().getReader();
+  const content={items:[],styles:Object.create(null),lang:null};
+  try{
+    while(true){
+      const {done,value}=await reader.read();if(done)break;
+      content.lang??=value.lang;
+      Object.assign(content.styles,value.styles);
+      content.items.push(...value.items);
+    }
+  }finally{reader.releaseLock();}
+  return content;
+}
+
 export async function nativeText(pg, language = 'de') {
   if (pg.groups) return {page:pg.pageNumber,method:'epub-text',groups:pg.groups};
   if (!pg.getTextContent || language === 'ja-vertical' || language === 'en-comic') return null;
   const vp = pg.getViewport({scale: 1});
-  const content = await pg.getTextContent();
+  const content = await readPdfTextContent(pg);
   const measure = document.createElement('canvas').getContext('2d');
   const groups = [];
   let words = [];

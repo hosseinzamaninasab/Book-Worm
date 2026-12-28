@@ -27,15 +27,15 @@ Created and developed by [Hossein Zamaninasab](https://github.com/hosseinzamanin
 
 Android releases and the web edition are versioned independently. The app is currently distributed via GitHub rather than Google Play. Source and build instructions are available at the [Android release tag](https://github.com/hosseinzamaninasab/Book-Worm/tree/android-v2.3.1).
 
-## Comic, manga and webtoon reader (Web 2.4.0)
+## Comic, manga and webtoon reader (Web 2.4.1)
 
 Import a local CBZ, image ZIP, PDF or EPUB, then choose a reading layout. Existing books keep their previous Study layout until you select a new one in Settings → Comic reader layouts.
 
 - **Manga:** single-page right-to-left, with reversible arrow keys, swipes and optional page-edge taps.
 - **Western comics:** double-page spreads with an optional separate cover. Wide pages stay whole; compact screens automatically use a single page.
 - **Manhwa / Manhua:** seamless vertical scrolling with width fitting, no gaps between image pages, and bounded image loading. The last visible page and its vertical offset are restored.
-- Per-book reading direction, layout, sizing, zoom, dim/grayscale/sepia filters and bookmarked pages. Jump via the progress slider, number input, or chapter folder contents. The full-screen button hides the reader controls in comic reading and Study; use the exit button or Escape to return. Fit switches between width and full-page views.
-- Tap a speech bubble for a quick translation card without leaving the comic page. Choose single- or double-tap translation in Settings → Translation & OCR; long press selects a word. More expands source correction, retry and card positioning. **Study** remains available for detailed region OCR and vocabulary tools. Comic presentation does not automatically scan surrounding pages.
+- Per-book reading direction, layout, sizing, zoom, dim/grayscale/sepia filters and bookmarked pages. Jump via the progress slider, number input, or chapter folder contents. The full-screen button hides the reader controls in comic reading and Study; use the exit button or Escape to return. Fit switches between width and full-page views in all layouts, including textbooks and novels. Pinch or use the zoom buttons; double-tap no longer zooms the document or navigation controls.
+- Tap a speech bubble for a quick translation card without leaving the comic page. Choose single- or double-tap translation in Settings → Translation & OCR for both Study and comic reading; long press selects a word. More expands source correction, retry and card positioning. **Study** remains available for detailed region OCR and vocabulary tools. Comic presentation does not automatically scan surrounding pages.
 - **Long image-only PDFs:** webtoon layout is suggested when a very tall page is detected near the beginning. Sharp viewport bands preserve the original file and avoid scaling a whole strip to a tiny canvas. Tap lettering for local speech-bubble OCR and a quick translation; choose Study for detailed work and the compact book icon to return near the same spot. Stylized lettering may still need a manual region scan. Offline OCR also supports original Korean and Simplified/Traditional Chinese lettering; select the source language at import.
 - A full Book Worm backup carries the book's comic preferences, bookmarks and last position. No new cloud service, catalog scraper, or copyrighted sample artwork is included.
 

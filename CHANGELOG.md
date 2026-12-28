@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.1 — Reader Fit and gestures
+- Offer the same width/full-page Fit control in textbook, novel, PDF, EPUB and comic reading on phones and desktops.
+- Remove double-tap and double-click zoom from the original page and navigation controls while keeping explicit zoom buttons, pinch, text selection and comic translation gestures.
+- Honor single/double-tap translation in ordinary PDFs and EPUBs as well as comics; preserve keyboard activation and long-press word selection.
+- Preserve selectable PDF words on WebKit versions without async iteration on text streams.
+- Add browser regression coverage for ordinary textbook and EPUB reading.
+
 ## 2.4.0 — Web reader parity with Android
 - Add quick, nonblocking speech-bubble translation cards in comic layouts without switching away from the original page. More provides editable source, retry, selection range and position controls.
 - Choose single- or double-tap translation in comic reading and Study; long press selects a word. Avoid accidental zoom and duplicate lookup from touch, scrolling or multi-touch.

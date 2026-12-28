@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,sep,extname} from 'node:path';
-import {chromium} from 'playwright';
+import {chromium,webkit} from 'playwright';
 import {imagePdf} from './webtoon-browser.mjs';
 const root=resolve('dist');
 const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.ttf':'font/ttf','.png':'image/png'};
@@ -17,7 +17,8 @@ const server=createServer(async(req,res)=>{
  }catch{res.writeHead(404).end();}
 });
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
-const browser=await chromium.launch(process.env.BW_CHROMIUM?{executablePath:process.env.BW_CHROMIUM,args:['--no-sandbox']}:{});
+const webkitRun=process.env.BW_COMIC_BROWSER==='webkit';
+const browser=await (webkitRun?webkit:chromium).launch(!webkitRun&&process.env.BW_CHROMIUM?{executablePath:process.env.BW_CHROMIUM,args:['--no-sandbox']}:{});
 const context=await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:390,height:844},deviceScaleFactor:2,serviceWorkers:'block'});
 try{
  const origin='http://127.0.0.1:'+server.address().port;
@@ -68,7 +69,7 @@ try{
  // Choose double using a real touch on themed selector. First tap is inert.
  await select('double');await closeSettings();
  let first=await coords(238),second=await coords(503);
- await page.touchscreen.tap(first.x,first.y);assert.equal(await card.isVisible(),false);assert.equal(requests.length,0);
+ await page.touchscreen.tap(first.x,first.y);await page.waitForTimeout(100);assert.equal(await card.isVisible(),false);assert.equal(requests.length,0);
  await page.touchscreen.tap(first.x,first.y);await card.waitFor();await page.locator('.quick-meaning').filter({hasText:'سلام دنیا'}).waitFor();
  assert.equal(requests.filter(text=>text==='HELLO WORLD').length,1);
  await card.locator('[data-quick-label=more]').tap();
@@ -76,14 +77,17 @@ try{
  const move=card.locator('[data-quick-label=move]');await move.tap();assert.equal(await card.getAttribute('data-side'),'top');
  assert.ok(await card.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;}));
  await card.locator('.quick-close').tap();
+ if(process.env.BW_DEBUG)await page.evaluate(()=>{window.gestureTrace=[];for(const type of ['touchstart','touchend','pointerdown','pointerup','click','scroll'])document.addEventListener(type,e=>{const t=e.changedTouches?.[0]||e;window.gestureTrace.push([type,Math.round(performance.now()),t.clientX,t.clientY,e.target?.className?.baseVal||e.target?.className,e.target?.id,e.detail,document.querySelector('#scroll').scrollTop]);},true);});
  // Separate/expired and distant taps do not pair. A subsequent eligible pair does.
  await page.touchscreen.tap(first.x,first.y);await page.waitForTimeout(560);await page.touchscreen.tap(second.x,second.y);await page.waitForTimeout(80);
  assert.equal(await card.isVisible(),false);await page.touchscreen.tap(first.x,first.y);assert.equal(await card.isVisible(),false);
- await page.touchscreen.tap(first.x,first.y);await card.waitFor();await card.locator('.quick-close').tap();
+ await page.touchscreen.tap(first.x,first.y);await card.waitFor({timeout:10000}).catch(async e=>{if(process.env.BW_DEBUG) console.log('TRACE',await page.evaluate(()=>({trace:window.gestureTrace,perf:window.bookWormPerf(),rect:document.querySelector('.comic-page').getBoundingClientRect().toJSON(),scroll:document.querySelector('#scroll').scrollTop})));throw e;});await card.locator('.quick-close').tap();
  // Intentional long-press word does not require the double-tap gesture.
- const cdp=await context.newCDPSession(page),word=await coords(238,.37);
- await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[word]});await page.waitForTimeout(620);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
- await page.locator('.quick-kind').filter({hasText:'Word'}).waitFor();await card.locator('.quick-close').tap();
+ if(!webkitRun){
+  const cdp=await context.newCDPSession(page),word=await coords(238,.37);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[word]});await page.waitForTimeout(620);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await page.locator('.quick-kind').filter({hasText:'Word'}).waitFor();await card.locator('.quick-close').tap();
+ }
  // A scroll between taps resets the pending pair.
  await page.touchscreen.tap(first.x,first.y);
  await page.locator('#scroll').evaluate(el=>el.scrollTop+=24);await page.waitForTimeout(80);first=await coords(238);
@@ -136,5 +140,5 @@ try{
  const editBackup=await page.evaluate(async()=>{const {get}=await import('./storage.mjs');const {exportBook,readPackage}=await import('./packages.mjs');const id=(await get('prefs','active')).value;const book=await get('books',id);return (await readPackage(await exportBook(book))).backup.pages[0].sourceEdits.some(e=>e.text==='READY AGAIN');});
  assert.equal(editBackup,true,'source correction included in full backup');
  await page.waitForTimeout(250);assert.ok(requests.includes('READY AGAIN'),'corrected source is translated independently');
- console.log('Web parity gestures: raw touch, single and double tap in webtoon AND Study, long press, no blank double-tap zoom/fullscreen, scroll reset, persistent settings and zero accidental OCR passed.');
+ console.log(`${webkitRun?'WebKit':'Chromium'} web parity gestures: single and double tap in webtoon AND Study, ${webkitRun?'':'long press, '}no blank double-tap zoom/fullscreen, scroll reset, persistent settings and zero accidental OCR passed.`);
 }finally{await context.close();await browser.close();await new Promise(ok=>server.close(ok));}

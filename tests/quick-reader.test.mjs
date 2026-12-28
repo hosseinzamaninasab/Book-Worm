@@ -1,7 +1,7 @@
 import {mergeSourceEdits} from '../app/source-corrections.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {boundsFor,mergeBubbleData,withSourceEdit,adjustedSelection,freshBubble,pointInFrame,quickBounds} from '../app/quick-reader.mjs';
+import {boundsFor,mergeBubbleData,withSourceEdit,adjustedSelection,freshBubble,pointInFrame,looksBlank,quickBounds} from '../app/quick-reader.mjs';
 import {selection} from '../app/translation.mjs';
 const a={kind:'paragraph',words:[['HELLO',.2,.15,.1,.01,95],['WORLD',.33,.15,.15,.01,95]]};
 const b={kind:'paragraph',words:[['LEVEL',.2,.4,.1,.01,95],['10',.32,.4,.08,.01,95]]};
@@ -62,4 +62,15 @@ test('source corrections in backups preserve unrelated edits and prefer newer ov
  assert.deepEqual(mergeSourceEdits([first,word],[older,independent]).map(e=>e.text),['word only','other region','newer']);
  assert.deepEqual(mergeSourceEdits([first],[{...first,text:'later import',updated:50}]).map(e=>e.text),['later import']);
  assert.deepEqual(mergeSourceEdits([first],[{mode:'word',box:{x:2,y:0,w:1,h:1},text:'bad'}]).map(e=>e.text),['newer']);
+});
+
+// WebKit can expose a DOM collection without an iterable protocol.
+test('blank detection accepts a non-iterable canvas NodeList',()=>{
+ const rect={left:0,top:0,right:100,bottom:100,width:100,height:100};
+ const pixels=new Uint8ClampedArray(16*4).fill(230);
+ const canvas={width:100,height:100,getBoundingClientRect:()=>rect,getContext:()=>({getImageData:()=>({data:pixels})})};
+ const frame={getBoundingClientRect:()=>rect,querySelectorAll:()=>({0:canvas,length:1})};
+ assert.equal(looksBlank(frame,{x:.5,y:.5}),true);
+ pixels[0]=pixels[1]=pixels[2]=0;
+ assert.equal(looksBlank(frame,{x:.5,y:.5}),false);
 });

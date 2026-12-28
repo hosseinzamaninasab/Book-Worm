@@ -20,8 +20,12 @@ jobs:
       - run: npm run test:browser
       - name: Web touch gestures and quick translation
         run: node tests/web-parity-gestures-browser.mjs
+      - name: WebKit comic touch gestures
+        run: BW_COMIC_BROWSER=webkit node tests/web-parity-gestures-browser.mjs
       - name: Web reader Fit and fullscreen controls
         run: node tests/web-parity-controls-browser.mjs
+      - name: Textbook and EPUB Fit and double-tap regression
+        run: node tests/web-study-fit-browser.mjs
       - uses: actions/setup-go@v6
         with:
           go-version: '1.25.x'
