@@ -119,6 +119,10 @@ EPUB uses a reading layout with its own page numbers. Publisher styles, scripts,
 - Once offline setup finishes, imported books, notes and cached translations remain available on this device. Speech depends on your browser and installed voices. A system voice may need a connection.
 - Back up your library before clearing browser data. **Library → Full backup** exports the original book and study data as a private `.smartbook` file. Existing SmartBook packages and single-package ZIPs still work.
 
+## License
+
+First-party Book Worm software is licensed under the [MIT License](LICENSE). Third-party licenses and artwork exclusions are documented in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## Contribute
 
 **Contributors who can improve OCR for comics and manga are especially welcome.** A missed line in a speech bubble or a Japanese word split across columns can change the meaning of an entire scene.
@@ -201,6 +205,8 @@ If the old cache used a different provider, pass `--cache-provider MODEL BASE_UR
 
 <h3 dir="rtl" lang="fa">حریم خصوصی و مطالعه آفلاین</h3>
 <p dir="rtl" lang="fa">فایل اصلی و پردازش OCR در مرورگر باقی می‌مانند. ترجمه آنلاین فقط متن انتخاب‌شده یا محدوده‌ای را که تایید کرده‌اید به MyMemory ارسال می‌کند، اگر ترجمه محلی موجود نباشد. بعد از تکمیل آماده‌سازی آفلاین، کتاب‌ها، یادداشت‌ها و ترجمه‌های ذخیره‌شده بدون اینترنت در دسترس هستند. قبل از پاک کردن داده‌های مرورگر از گزینه Library → Full backup استفاده کنید. فارسی به عنوان زبان کتاب، ترجمه و رابط اصلی برنامه پشتیبانی می‌شود. برای آماده‌سازی ترجمه صفحات در حالت آنلاین و مطالعه بعدی بدون اینترنت، از گزینه آماده‌سازی ترجمه برای مطالعه آفلاین در تنظیمات استفاده کنید. بعضی پیام‌های پیشرفته هنوز انگلیسی هستند.</p>
+
+<p dir="rtl" lang="fa">کد اختصاصی Book Worm با <a href="LICENSE">مجوز MIT</a> منتشر شده است؛ مجوزهای کتابخانه‌ها و فونت‌های جانبی و محدوده مجوز در <a href="THIRD_PARTY_NOTICES.md">ملاحظات مجوز</a> مشخص شده‌اند.</p>
 
 <p dir="rtl" lang="fa">از <a href="https://github.com/hosseinzamaninasab/Book-Worm/issues/new">گزارش باگ</a>، اصلاح زبان‌ها و مشارکت در توسعه متن‌باز استقبال می‌کنیم. لطفاً برای گزارش‌ها از نمونه‌های عمومی یا ساخته‌شده توسط خودتان استفاده کنید و کتاب‌ها، یادداشت‌ها یا اطلاعات خصوصی را منتشر نکنید.</p>
 
