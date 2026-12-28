@@ -4,6 +4,8 @@
 :root.dark{color-scheme:dark;--bg:#17231f;--paper:#1e2e28;--ink:#e7f2eb;--soft:#c8d8d0;--line:#42574b;--accent:#a9dfca;--accent-ink:#14382e;--wash:#314c40;--stage:#14221c;--shadow:0 12px 45px #0006}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
+/* Prevent native iOS double-tap zoom on the reader chrome as well as the page. Pinch and pan remain allowed. */
+html,body,button,nav,.topbar,.comic-tools{touch-action:manipulation}
 body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,sans-serif;overflow:hidden}
 [lang=de],.brand{font-family:system-ui,sans-serif}
 button,input,textarea,select{font:inherit;color:inherit}
@@ -47,11 +49,11 @@ main{flex:1;min-height:0;position:relative}
 .layout.panel-closed{grid-template-columns:minmax(0,1fr)}
 .layout.panel-closed .panel{display:none}
 .page-region{display:flex;min-width:0;min-height:0;background:var(--stage)}
-#scroll{flex:1;min-width:0;overflow:auto;overscroll-behavior:contain;padding:13px;scrollbar-gutter:stable;touch-action:pan-x pan-y pinch-zoom}
+#scroll{flex:1;min-width:0;overflow:auto;overscroll-behavior:contain;padding:13px;scrollbar-gutter:stable;touch-action:manipulation;touch-action:pan-x pan-y pinch-zoom}
 #sheet{position:relative;background:#fff;margin-inline:auto;box-shadow:0 3px 22px #1429202f;isolation:isolate}
 #sheet canvas{display:block;width:100%;height:100%}
 #layer{position:absolute;inset:0}
-.hit{position:absolute;min-height:0;min-width:0;border:0;padding:0;border-radius:2px;background:transparent;touch-action:pan-x pan-y pinch-zoom}
+.hit{position:absolute;min-height:0;min-width:0;border:0;padding:0;border-radius:2px;background:transparent;touch-action:manipulation;touch-action:pan-x pan-y pinch-zoom}
 .hit:focus-visible,.hit.active{background:#f3c04460;outline:1px solid #735213}
 @media (hover:hover) and (pointer:fine){.hit:hover{background:#f3c04466;outline:1px solid #735213}}
 .hit[data-highlight=amber]{background:#ffd13d6b}
@@ -87,7 +89,7 @@ main{flex:1;min-height:0;position:relative}
 .controls input::-webkit-inner-spin-button{appearance:none}
 .controls .toolbar-group{flex-wrap:nowrap;gap:4px}
 #total{font:13px system-ui;color:var(--soft);white-space:nowrap}
-#fit{font-size:13px}
+#fit{font-size:13px;white-space:nowrap}
 .page-fa{direction:ltr;overflow:auto;flex:1;min-width:0;background:var(--paper);padding:clamp(14px,3vw,34px);border-left:1px solid var(--line)}
 .page-fa h2{font-size:22px;margin-bottom:8px}
 .page-fa h3,.page-fa p,.page-fa li{margin-block:8px}
@@ -109,7 +111,6 @@ dialog textarea{display:block;width:100%;min-height:90px;margin:5px 0 12px}
 #search{min-width:0;max-width:100%}
 #vocab-list p{margin-block:4px}
 @media (max-width:920px){
-  #fit-page{display:none}
   .layout,.layout.panel-closed{display:flex;flex-direction:column}
   .page-region{flex:1}
   .panel,.layout.panel-closed .panel{display:none}
@@ -153,7 +154,7 @@ dialog textarea{display:block;width:100%;min-height:90px;margin:5px 0 12px}
 
 #contents{display:inline-flex;align-items:center;gap:6px}
 .ocr-preference{display:flex;align-items:center;gap:7px;margin-top:8px}
-@media (pointer:coarse){#scroll:not(.can-pan),#scroll:not(.can-pan) .hit{touch-action:pan-y pinch-zoom}}
+@media (pointer:coarse){#scroll:not(.can-pan),#scroll:not(.can-pan) .hit{touch-action:manipulation;touch-action:pan-y pinch-zoom}}
 
 #meaning[dir=auto]{text-align:start}
 
@@ -499,4 +500,5 @@ html[dir=rtl] .panel,html[dir=rtl] dialog{direction:rtl;text-align:start}
 
 /* Web comic taps must not trigger browser double-tap zoom. Pinch zoom stays available. */
 :root[data-enhanced-reader=true][data-comic-context=true] #scroll,:root[data-enhanced-reader=true][data-comic-context=true] #scroll .hit{touch-action:manipulation}
-@media(pointer:coarse){:root[data-enhanced-reader=true][data-comic-context=true] #sheet .hit{pointer-events:none}}
+/* A physical touch lands on the page rather than an OCR button that can be replaced mid-gesture. Keyboard access is preserved. */
+@media(pointer:coarse){:root[data-enhanced-reader=true] #sheet .hit{pointer-events:none}}

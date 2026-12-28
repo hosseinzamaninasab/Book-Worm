@@ -298,7 +298,7 @@ export const extraLocales=Object.freeze({
     "zh-trad": "管理文字辨識與線上翻譯。"
   },
   "#native-translate-tap-label": {
-    "fa":"حرکت ترجمه در کمیک", "de":"Übersetzungsgeste im Comic", "ja":"コミック翻訳のジェスチャー", "fr":"Geste de traduction en BD", "ar":"إيماءة الترجمة في القصص المصورة", "ru":"Жест перевода в комиксах", "ko":"만화 번역 제스처", "zh":"漫画翻译手势", "zh-trad":"漫畫翻譯手勢"
+    "fa":"روش لمس برای ترجمه", "de":"Übersetzungsgeste", "ja":"翻訳ジェスチャー", "fr":"Geste de traduction", "ar":"إيماءة الترجمة", "ru":"Жест перевода", "ko":"번역 제스처", "zh":"翻译手势", "zh-trad":"翻譯手勢"
   },
   "#native-tap-single": {
     "fa":"یک لمس", "de":"Einmal tippen", "ja":"シングルタップ", "fr":"Un appui", "ar":"نقرة واحدة", "ru":"Одно касание", "ko":"한 번 누르기", "zh":"单击", "zh-trad":"單點"
@@ -307,7 +307,7 @@ export const extraLocales=Object.freeze({
     "fa":"دو بار لمس", "de":"Doppeltippen", "ja":"ダブルタップ", "fr":"Double appui", "ar":"نقرتان", "ru":"Двойное касание", "ko":"두 번 누르기", "zh":"双击", "zh-trad":"雙點"
   },
   "#native-tap-help": {
-    "fa":"دو بار لمس از اسکن ناخواسته جلوگیری می‌کند. لمس طولانی همچنان یک واژه را انتخاب می‌کند.",
+    "fa":"برای کتاب و کمیک. دو بار لمس از ترجمه و اسکن ناخواسته جلوگیری می‌کند. لمس طولانی یک واژه را انتخاب می‌کند.",
     "de":"Doppeltippen verhindert versehentliche Scans. Langes Drücken wählt weiterhin ein einzelnes Wort.",
     "ja":"ダブルタップで誤った読み取りを防ぎます。長押しで単語を選べます。",
     "fr":"Le double appui évite les analyses accidentelles. Un appui long sélectionne toujours un mot.",

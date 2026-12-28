@@ -138,9 +138,8 @@
         </div>
         <div class="toolbar-group zoom" dir="ltr">
           <button id="minus" aria-label="Zoom out">−</button>
-          <button id="fit" title="Fit width" aria-label="Reset to page width">100%</button>
+          <button id="fit" title="Fit page" aria-label="Fit page">Fit ↔</button>
           <button id="plus" aria-label="Zoom in">+</button>
-          <button id="fit-page" title="Fit page" aria-label="Fit page" aria-pressed="false">▣</button>
         </div>
         <button id="comic-launch" title="Comic reading layouts" aria-label="Comic reading layouts" hidden>▤</button>
         <button id="mobile-switch" class="page-switch" hidden>Translation</button>
@@ -264,8 +263,8 @@
         <section class="settings-page" id="settings-translation" aria-labelledby="settings-translation-title" hidden>
           <div class="settings-section-head"><h3 id="settings-translation-title">Translation &amp; OCR</h3><p id="settings-translation-help">Control text recognition and online translation.</p></div>
           <div class="settings-card" id="native-gesture-settings" hidden>
-            <div class="settings-row"><label for="native-translate-tap" id="native-translate-tap-label">Comic translation gesture</label><select id="native-translate-tap"><option value="single" id="native-tap-single">Single tap</option><option value="double" id="native-tap-double">Double tap</option></select></div>
-            <p class="settings-note" id="native-tap-help">Double tap avoids unwanted scans. Long press still selects an individual word.</p>
+            <div class="settings-row"><label for="native-translate-tap" id="native-translate-tap-label">Translation gesture</label><select id="native-translate-tap"><option value="single" id="native-tap-single">Single tap</option><option value="double" id="native-tap-double">Double tap</option></select></div>
+            <p class="settings-note" id="native-tap-help">Applies to books and comics. Double tap avoids unwanted translation and scans; long press selects an individual word.</p>
           </div>
           <div class="settings-card">
             <label class="settings-switch"><input id="auto-ocr" type="checkbox" checked><span><strong id="auto-ocr-label">Automatic OCR</strong><small id="auto-ocr-help">Scan this page and the next automatically.</small><small id="native-auto-ocr-help" hidden>When idle, pre-scan ordinary pages. Comics are read when you tap; no automatic full-strip scans.</small></span></label>
@@ -305,7 +304,7 @@
           </div>
           <p class="settings-note" id="settings-about-help">Made for the love of reading.</p>
           <div class="settings-card about-intro">
-            <div class="about-brand"><img class="about-cover" src="./assets/book-worm-cover.png" alt="Book Worm — yellow reading glasses on an open book" width="1734" height="907"><span class="about-version" dir="ltr">v<span id="about-version">2.4.0</span></span></div>
+            <div class="about-brand"><img class="about-cover" src="./assets/book-worm-cover.png" alt="Book Worm — yellow reading glasses on an open book" width="1734" height="907"><span class="about-version" dir="ltr">v<span id="about-version">2.4.1</span></span></div>
             <p id="about-purpose">For curious minds and book lovers everywhere: from science and academic books to literature, novels, comics, manga, manhwa and manhua. Read, discover new languages and enjoy your books at your own pace.</p>
           </div>
           <div class="settings-card">

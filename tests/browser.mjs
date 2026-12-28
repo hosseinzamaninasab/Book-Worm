@@ -112,9 +112,13 @@ async function alignment(page) {
   assert.ok(overflow <= 1, 'viewport page overflow');
 }
 
+async function tapWord(page) {
+  const hit=word(page);await hit.scrollIntoViewIfNeeded();const b=await hit.boundingBox();assert.ok(b);await page.touchscreen.tap(b.x+b.width/2,b.y+b.height/2);
+}
+
 async function checkWord(page,touch = false) {
   assert.ok(expectedWord);
-  if (touch) await word(page).tap();
+  if (touch) await tapWord(page);
   else await word(page).click();
   await page.locator('#meaning').filter({hasText:expectedWord}).waitFor();
   assert.equal(await page.locator('#meaning').evaluate(el => getComputedStyle(el).direction), 'rtl');
@@ -344,7 +348,7 @@ try {
         const page = await ctx.newPage();
         await open(page);
         await loadBook(page);
-        await word(page).tap();
+        await tapWord(page);
         await page.locator('#meaning').filter({hasText:expectedWord}).waitFor();
         await alignment(page);
         await ctx.close();
