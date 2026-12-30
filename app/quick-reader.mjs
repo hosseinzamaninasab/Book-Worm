@@ -55,6 +55,9 @@ function similar(a,b){
 }
 export function mergeBubbleData(previous,detected){
   let groups=(previous?.groups||[]).map(g=>({...g,ocrRevision:g.ocrRevision||previous.method}));
+  // Full-page OCR and previous previews can cache panel-sized false text.
+  // Refresh only derived comic OCR, leaving imported books and corrections.
+  if(detected.method==='eng-comic-ocr-v13')groups=groups.filter(g=>g.ocrRevision==='eng-comic-ocr-v13'||g.ocrRevision!=='eng-ocr'&&!/^eng-comic-ocr-/.test(g.ocrRevision||''));
   // Earlier page scans could store several partial paragraphs inside one
   // balloon. Replacing just the first matching block leaves stale fragments
   // that can still win the exact-word hit test. Replace only words inside
@@ -113,7 +116,7 @@ export function pageData(row){return row?.active==='ocr'?row.ocr||row.prepared:r
 export function freshBubble(data,hit,native=isAndroidNative()){
   if(!hit)return false;
   const method=data.groups[hit.g]?.ocrRevision||data.method||'';
-  return !(native?/^eng-comic-ocr-v(?:[1-9]|10|11)$/:/^eng-comic-ocr-v[1-9]$/).test(method)&&method!=='eng-ocr';
+  return !(native?( /^eng-comic-ocr-/.test(method)&&method!=='eng-comic-ocr-v13'):/^eng-comic-ocr-v[1-9]$/.test(method))&&method!=='eng-ocr';
 }
 export function pointInFrame(frame,x,y,scale=1){
   const r=frame.getBoundingClientRect();
@@ -377,7 +380,8 @@ export class QuickReader {
       c.timing.textMs=Math.round(performance.now()-c.began);
       const q=data.groups[hit.g].quality||data.quality;
       const revision=data.groups[hit.g].ocrRevision||data.method;
-      c.engineLabel=q?.engine==='paddle-v6'||revision==='eng-comic-ocr-v12'?'OCR: PaddleOCR v6':revision==='eng-comic-ocr-fallback-v12'?'OCR: Tesseract fallback':'';
+      c.engineLabel=q?.engine==='paddle-v6'||revision==='eng-comic-ocr-v13'?'OCR: PaddleOCR v6':revision==='eng-comic-ocr-fallback-v13'?'OCR: Tesseract fallback':'';
+      this.origin.textContent=c.engineLabel;
       if(q)for(const key of ['renderMs','prepMs','setupMs','recognizeMs','totalMs','retries','passes','renders']){
         if(Number.isFinite(q[key]))c.timing['engine'+key[0].toUpperCase()+key.slice(1)]=q[key];
       }

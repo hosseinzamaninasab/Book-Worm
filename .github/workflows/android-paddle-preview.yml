@@ -42,18 +42,18 @@ jobs:
         run: |
           set -euxo pipefail
           mkdir -p preview-artifacts
-          cp android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk preview-artifacts/Book-Worm-2.3.3-Paddle-Preview.apk
+          cp android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk preview-artifacts/Book-Worm-2.3.3-Paddle-Beta2.apk
           cp android/app/build/outputs/apk/debug/app-x86_64-debug.apk preview-artifacts/Book-Worm-Paddle-x86.apk
           cp android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk preview-artifacts/Book-Worm-androidTest.apk
-          for apk in preview-artifacts/Book-Worm-2.3.3-Paddle-Preview.apk preview-artifacts/Book-Worm-Paddle-x86.apk; do
+          for apk in preview-artifacts/Book-Worm-2.3.3-Paddle-Beta2.apk preview-artifacts/Book-Worm-Paddle-x86.apk; do
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
             "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | tee "$apk.badging.txt"
-            grep -q "package: name='io.github.hosseinzamaninasab.bookworm.paddlepreview' versionCode='23010' versionName='2.3.3-paddle.1'" "$apk.badging.txt"
+            grep -q "package: name='io.github.hosseinzamaninasab.bookworm.paddlepreview2' versionCode='23011' versionName='2.3.3-paddle.2'" "$apk.badging.txt"
           done
           python - <<'PY2'
           import zipfile,hashlib
           from pathlib import Path
-          for name,abi in [('Book-Worm-2.3.3-Paddle-Preview.apk','arm64-v8a'),('Book-Worm-Paddle-x86.apk','x86_64')]:
+          for name,abi in [('Book-Worm-2.3.3-Paddle-Beta2.apk','arm64-v8a'),('Book-Worm-Paddle-x86.apk','x86_64')]:
               with zipfile.ZipFile(Path('preview-artifacts')/name) as z:
                   files=set(z.namelist())
                   expected={'assets/public/index.html','assets/public/reader.mjs','assets/public/vendor/eng.traineddata','assets/public/vendor/fas.traineddata','assets/models/det/inference.onnx','assets/models/rec/inference.onnx','assets/models/rec/inference.yml','assets/notices/LICENSE-PaddleOCR',f'lib/{abi}/libonnxruntime.so',f'lib/{abi}/libopencv_java4.so'}
@@ -64,14 +64,14 @@ jobs:
                       local=Path('android/ppocr-sdk/src/main/assets/models')/kind/f
                       assert hashlib.sha256(z.read(f'assets/models/{kind}/{f}')).digest()==hashlib.sha256(local.read_bytes()).digest()
           PY2
-          (cd preview-artifacts && sha256sum Book-Worm-2.3.3-Paddle-Preview.apk > SHA256SUMS.txt)
+          (cd preview-artifacts && sha256sum Book-Worm-2.3.3-Paddle-Beta2.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: Book-Worm-Paddle-Preview-ARM64
           path: |
-            preview-artifacts/Book-Worm-2.3.3-Paddle-Preview.apk
+            preview-artifacts/Book-Worm-2.3.3-Paddle-Beta2.apk
             preview-artifacts/SHA256SUMS.txt
-            preview-artifacts/Book-Worm-2.3.3-Paddle-Preview.apk.badging.txt
+            preview-artifacts/Book-Worm-2.3.3-Paddle-Beta2.apk.badging.txt
           retention-days: 7
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -173,7 +173,7 @@ jobs:
             sleep 2
           done
           grep -E '^[[:space:]]*Active default network: none[[:space:]]*$' connectivity.txt
-          timeout --kill-after=15s 600s adb shell am instrument -w -r io.github.hosseinzamaninasab.bookworm.paddlepreview.test/androidx.test.runner.AndroidJUnitRunner | tee smoke-result.txt
+          timeout --kill-after=15s 600s adb shell am instrument -w -r io.github.hosseinzamaninasab.bookworm.paddlepreview2.test/androidx.test.runner.AndroidJUnitRunner | tee smoke-result.txt
           grep -q 'OK (3 tests)' smoke-result.txt
       - name: Collect diagnostics
         if: always()

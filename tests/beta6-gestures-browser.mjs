@@ -52,8 +52,8 @@ try{
  await page.locator('#comic-deck .page-tile canvas').first().waitFor({timeout:30000});
  await page.evaluate(async()=>{
   const {put,get}=await import('./storage.mjs');const id=(await get('prefs','active')).value;
-  const make=(a,b,y)=>({kind:'paragraph',ocrRevision:'eng-comic-ocr-v12',words:[[a,.25,(y-32)/15000,.24,45/15000,97],[b,.51,(y-32)/15000,.24,45/15000,97]],bubble:{x:.2375,y:(y-100)/15000,w:.525,h:180/15000,bands:[[(y-93)/15000,(y+75)/15000,.24,.76]]}});
-  await put('pages',{key:[id,1],id:1,book:id,active:'ocr',ocr:{page:1,method:'eng-comic-ocr-v12',groups:[make('HELLO','WORLD',250),make('READY','NOW',515)]}});
+  const make=(a,b,y)=>({kind:'paragraph',ocrRevision:'eng-comic-ocr-v13',words:[[a,.25,(y-32)/15000,.24,45/15000,97],[b,.51,(y-32)/15000,.24,45/15000,97]],bubble:{x:.2375,y:(y-100)/15000,w:.525,h:180/15000,bands:[[(y-93)/15000,(y+75)/15000,.24,.76]]}});
+  await put('pages',{key:[id,1],id:1,book:id,active:'ocr',ocr:{page:1,method:'eng-comic-ocr-v13',groups:[make('HELLO','WORLD',250),make('READY','NOW',515)]}});
  });
  await page.waitForFunction(()=>window.__testOcrCalls.warm===1,undefined,{timeout:10000});
  assert.equal(await page.evaluate(()=>window.__testOcrCalls.recognize),0,'idle comic preparation must never OCR pixels');

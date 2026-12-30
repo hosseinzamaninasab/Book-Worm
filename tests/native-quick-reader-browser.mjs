@@ -55,9 +55,9 @@ try{
     const store=await import('./storage.mjs'),id=(await store.get('prefs','active')).value;
     const make=(a,b,y)=>{
       const x=0.25,top=(y-32)/15000,w=.5,h=45/15000;
-      return {kind:'paragraph',ocrRevision:'eng-comic-ocr-v12',words:[[a,x,top,.24,h,97],[b,.51,top,.24,h,97]],bubble:{x:.2375,y:(y-100)/15000,w:.525,h:180/15000,bands:[[(y-93)/15000,(y+75)/15000,.24,.76]]}};
+      return {kind:'paragraph',ocrRevision:'eng-comic-ocr-v13',words:[[a,x,top,.24,h,97],[b,.51,top,.24,h,97]],bubble:{x:.2375,y:(y-100)/15000,w:.525,h:180/15000,bands:[[(y-93)/15000,(y+75)/15000,.24,.76]]}};
     };
-    await store.put('pages',{key:[id,1],id:1,book:id,active:'ocr',ocr:{page:1,method:'eng-comic-ocr-v12',groups:[make('HELLO','WORLD',250),make('READY','NOW',515),{...make('OPEN','DOOR',810),quality:{complete:false}}]}});
+    await store.put('pages',{key:[id,1],id:1,book:id,active:'ocr',ocr:{page:1,method:'eng-comic-ocr-v13',groups:[make('HELLO','WORLD',250),make('READY','NOW',515),{...make('OPEN','DOOR',810),quality:{complete:false}}]}});
   });
   const card=page.locator('#quick-translation');
   const coords=async(y)=>page.locator('#comic-deck .comic-page').first().evaluate((f,y)=>{const r=f.getBoundingClientRect();return {x:r.left+r.width*.5,y:r.top+r.height*y/15000};},y);

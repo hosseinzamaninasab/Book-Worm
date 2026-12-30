@@ -9,8 +9,8 @@ window.__bwGestureError='';window.__bwGestureSeeded=false;
  const input=document.querySelector('#import-file'),dt=new DataTransfer();dt.items.add(new File([pdf],'Original Android gesture test.pdf',{type:'application/pdf'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));
  window.__bwGestureSeed=()=>{void(async()=>{try{
    const {put,get}=await import(new URL('./storage.mjs',location.href).href),id=(await get('prefs','active')).value;
-   const make=(a,b,y)=>({kind:'paragraph',ocrRevision:'eng-comic-ocr-v12',words:[[a,.25,(y-32)/4500,.24,45/4500,97],[b,.51,(y-32)/4500,.24,45/4500,97]],bubble:{x:.2375,y:(y-75)/4500,w:.525,h:150/4500,bands:[[(y-75)/4500,(y+75)/4500,.2375,.7625]]}});
-   await put('pages',{key:[id,1],id:1,book:id,active:'ocr',ocr:{page:1,method:'eng-comic-ocr-v12',groups:[make('HELLO','WORLD',250),make('READY','NOW',515)]}});
+   const make=(a,b,y)=>({kind:'paragraph',ocrRevision:'eng-comic-ocr-v13',words:[[a,.25,(y-32)/4500,.24,45/4500,97],[b,.51,(y-32)/4500,.24,45/4500,97]],bubble:{x:.2375,y:(y-75)/4500,w:.525,h:150/4500,bands:[[(y-75)/4500,(y+75)/4500,.2375,.7625]]}});
+   await put('pages',{key:[id,1],id:1,book:id,active:'ocr',ocr:{page:1,method:'eng-comic-ocr-v13',groups:[make('HELLO','WORLD',250),make('READY','NOW',515)]}});
    const online=document.querySelector('#online-permission');online.checked=false;online.dispatchEvent(new Event('change',{bubbles:true}));
    window.__bwGestureSeeded=true;
  }catch(error){window.__bwGestureError=String(error);}})();return true;};

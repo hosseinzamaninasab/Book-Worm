@@ -107,6 +107,10 @@ window.__bwSmoke=null;
       const selected=hit?result.groups[hit.g].words.map(w=>w[0]).join(' '):'';
       fiveReads.push({zoom,y,selected,method:result.method,ms:Math.round(performance.now()-began),stats:nativeComicStats()});
     }
+    // Normal English on a scanned PDF must still use the native Paddle detector.
+    const ordinary={x:.5,y:422/15000,width:390,height:390*15000/800,scale:1};
+    const ordinaryRead=await ocrJob(pg,()=>{},'en',scanAround(ordinary,false,true),ordinary).promise;
+    if(ordinaryRead.method!=='eng-comic-ocr-v13'||!ordinaryRead.groups.some(g=>/HELLO WORLD/i.test(g.words.map(w=>w[0]).join(' '))))throw Error('English scan bypassed Paddle focus');
     const fiveComplete=fiveReads.every(r=>/ARE WE READY FOR THE NEXT FIVE LINE TEST READ EVERY LINE SAMPLES\.{2,}\?/i.test(r.selected)&&!/STOP/i.test(r.selected));
     // 30 original, synthetic varied bubbles. The user's private PDF is not
     // available on this runner. Report this benchmark separately.
@@ -211,13 +215,13 @@ window.__bwSmoke=null;
     const defaultAutoOcr=document.querySelector('#auto-ocr').checked;
     const nativeWarm=await globalThis.Capacitor.Plugins.ComicOcrNative.warm().then(r=>r.engine==='paddle-v6',()=>false);
     window.__bwSmokeText=JSON.stringify({fiveComplete,extraStats,fontStats,defaultAutoOcr,nativeWarm,openMs,baseline:baseline.map(({expected,selected,ms})=>({expected,selected,ms})),reads:reads.map(({expected,selected,ms})=>({expected,selected,ms})),fiveReads:fiveReads.map(({zoom,y,selected,ms})=>({zoom,y,selected,ms})),themes,changeWorks,backLocated,cacheWorks,coldTranslationMs,repeatedTranslationMs,persian:faText,persianMs:Math.round(performance.now()-persianStart),beforePersian,stats,fontCases,extra});
-    window.__bwSmoke=Boolean(info.version==='2.3.3-paddle.1' && info.packageId==='io.github.hosseinzamaninasab.bookworm.paddlepreview' && document.querySelector('#about-version')?.textContent==='2.3.3-paddle.1' && staged.written===3 && model.ok &&
+    window.__bwSmoke=Boolean(info.version==='2.3.3-paddle.2' && info.packageId==='io.github.hosseinzamaninasab.bookworm.paddlepreview2' && document.querySelector('#about-version')?.textContent==='2.3.3-paddle.2' && staged.written===3 && model.ok &&
       isSecureContext && cacheWorks && stored.value==='ok' && !navigator.serviceWorker?.controller &&
       size.width===800 && size.height===15000 &&
       /HELLO WORLD/i.test(reads[0].selected) && /I['’]M READY NOW/i.test(reads[1].selected) &&
       !/GO/i.test(reads[1].selected) && /ANOTHER LEVEL/i.test(reads[2].selected) &&
-      /WAIT FOR ME THE DOOR IS OPEN NOW/i.test(reads[3].selected) && reads[3].method==='eng-comic-ocr-v12' && reads[3].stats.isolated && reads[3].stats.engine==='paddle-v6' &&
-      reads.slice(0,3).filter(r=>r.method==='eng-comic-ocr-v12').length>=2 && fiveComplete && extraComplete>=24 && extraNeighbor===0 && fontStats.complete>=10 && fontStats.letters===6 && fontStats.numbers===6 && defaultAutoOcr && nativeWarm && themes.every(Boolean) && changeWorks && backLocated &&
+      /WAIT FOR ME THE DOOR IS OPEN NOW/i.test(reads[3].selected) && reads[3].method==='eng-comic-ocr-v13' && reads[3].stats.isolated && reads[3].stats.engine==='paddle-v6' &&
+      reads.slice(0,3).filter(r=>r.method==='eng-comic-ocr-v13').length>=2 && fiveComplete && extraComplete>=24 && extraNeighbor===0 && fontStats.complete>=10 && fontStats.letters===6 && fontStats.numbers===6 && defaultAutoOcr && nativeWarm && themes.every(Boolean) && changeWorks && backLocated &&
       faText.includes('سلام') && beforePersian.created===1 && beforePersian.reused===2);
   }catch(e){window.__bwSmoke=false;window.__bwSmokeError=String(e);}
   finally{if(pdf)await pdf.destroy().catch(()=>{});}

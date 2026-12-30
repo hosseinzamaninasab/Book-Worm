@@ -74,7 +74,7 @@ class PaddleEngine(context: Context) {
     fun recognize(bitmap:Bitmap):JSONArray {
         val result=runBlocking{checkNotNull(ocr).recognize(bitmap)}
         val out=JSONArray()
-        for(line in result.results){
+        for((lineId,line) in result.results.withIndex()){
             val tokens=line.text.trim().split(Regex("\\s+")).filter{it.isNotBlank()}
             if(tokens.isEmpty())continue
             val q=ordered(line.box.points)
@@ -86,7 +86,7 @@ class PaddleEngine(context: Context) {
                 val y0=floor(corners.minOf{it.y}).toInt().coerceIn(0,bitmap.height-1)
                 val x1=ceil(corners.maxOf{it.x}).toInt().coerceIn(x0+1,bitmap.width)
                 val y1=ceil(corners.maxOf{it.y}).toInt().coerceIn(y0+1,bitmap.height)
-                out.put(JSONObject().put("text",token).put("confidence",(line.confidence*100f).coerceIn(0f,100f).toDouble())
+                out.put(JSONObject().put("lineId",lineId).put("text",token).put("confidence",(line.confidence*100f).coerceIn(0f,100f).toDouble())
                     .put("x0",x0).put("y0",y0).put("x1",x1).put("y1",y1))
             }
         }

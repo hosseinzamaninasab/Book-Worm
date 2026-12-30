@@ -1,6 +1,7 @@
 import {addLine, detectLines, missedLines} from './comic-lines.mjs';
 import {isAndroidNative} from './native-android.mjs';
 import {nativeComicPlugin,scanNativeComic} from './native-comic-ocr.mjs';
+import {scanPaddleComic} from './paddle-focused.mjs';
 import {createWarmWorkerPool} from './ocr-worker-pool.mjs';
 import {nearestBubble} from './hit-test.mjs';
 import {boostComicContrast, comicDetailRegion, comicPageRegions, comicTextScore, comicWords,
@@ -135,20 +136,20 @@ export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, prefer
   if(boundedTap)deadlineTimer=setTimeout(()=>stopJob(new DOMException('OCR timed out','TimeoutError')),14000);
   const promise = (async () => {
     const bounds=pg.getViewport({scale:1});
-    if(preferNative && native && region && tapPoint && (language==='en-comic'||language==='en'&&bounds.height/bounds.width>=5)){
+    if(preferNative && native && region && tapPoint && (language==='en-comic'||language==='en')){
       nativeComic=nativeComicPlugin();
       if(nativeComic){
         try {
           const w=.84,h=Math.min(1,.70*bounds.width/bounds.height);
           const broad={x:Math.max(0,Math.min(1-w,tapPoint.x-w/2)),y:Math.max(0,Math.min(1-h,tapPoint.y-h/2)),w,h};
-          const result=await scanNativeComic(pg,broad,tapPoint,nativeComic,requireActive,value=>render=value,onProgress,{
-            engine:'paddle-v6',method:'eng-comic-ocr-v12',repairOutline:true
-          });
+          const result=await scanPaddleComic(pg,broad,tapPoint,nativeComic,requireActive,value=>render=value,onProgress);
           requireActive();
           if(result){succeeded=true;return result;}
         }catch(error){requireActive();if(error?.name==='TimeoutError')throw error;} // Bounded local fallback, never send an image.
         finally{nativeComic=null;}
       }
+      requireActive();succeeded=true;
+      return {page:pg.pageNumber,method:'eng-comic-ocr-v13',groups:[],quality:{complete:false,engine:'paddle-v6',isolated:false}};
     }
     engineScript ||= new Promise((resolve, reject) => {
       const script = document.createElement('script');
@@ -325,7 +326,7 @@ export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, prefer
       if (comic) found.sort((a,b)=>a.words[0][2]-b.words[0][2]);
       groups = mergeComicRegions(groups, found);
     }
-    const method = comic ? (native?'eng-comic-ocr-fallback-v12':'eng-comic-ocr-v6') : languages[language] + '-ocr';
+    const method = comic ? (native?'eng-comic-ocr-fallback-v13':'eng-comic-ocr-v6') : languages[language] + '-ocr';
     const result={page:pg.pageNumber,method,groups:comic?joinComicParagraphs(groups,base.height/base.width):groups};
     if(boundedTap&&comic){
       const hit=nearestBubble(result,tapPoint,language),selected=hit&&result.groups[hit.g];

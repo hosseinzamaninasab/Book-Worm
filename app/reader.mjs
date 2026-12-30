@@ -393,7 +393,7 @@ function legacyComicOcr(book, data) {
 
 // Previous comic OCR versions could miss a small line at the edge of a
 // speech balloon. Give an existing tap one bounded rescan after upgrading.
-function needsComicRefresh(data) { return (nativeAndroid?/^eng-comic-ocr-v(?:[1-9]|10|11)$/:/^eng-comic-ocr-v[1-5]$/).test(data?.method||''); }
+function needsComicRefresh(data) { const method=data?.method||'';return nativeAndroid?(method==='eng-ocr'||/^eng-comic-ocr-/.test(method)&&method!=='eng-comic-ocr-v13'):/^eng-comic-ocr-v[1-5]$/.test(method); }
 
 let nativeBoxesPending=false;
 function boxes() {

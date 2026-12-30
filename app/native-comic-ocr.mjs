@@ -208,6 +208,7 @@ export function nativeComicPlugin(host=globalThis){
 }
 let lastStats=null;
 export const nativeComicStats=()=>lastStats;
+export const setNativeComicStats=stats=>{lastStats=stats;};
 export const nativeComicLimits=Object.freeze({maxPasses:5,maxRenders:2,deadlineMs:9500,maxSide:1400});
 
 function polarityContrast(ctx,width,height,binary=false){
