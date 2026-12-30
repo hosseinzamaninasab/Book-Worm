@@ -15,13 +15,14 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - name: Fetch and verify official models
         run: python3 experiments/paddle-android/prepare.py "$RUNNER_TEMP/ocr-lab"
       - name: Build and verify independent debug APK
         shell: bash
         run: |
           set -euxo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
           cd "$RUNNER_TEMP/ocr-lab/project"
           bash gradlew --no-daemon :app:assembleDebug
