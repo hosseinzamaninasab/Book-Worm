@@ -1,0 +1,115 @@
+name: Android OCR Lab
+on:
+  push:
+    branches: ['feature/android-paddle-benchmark']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    if: github.ref == 'refs/heads/feature/android-paddle-benchmark'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch and verify official models
+        run: python3 experiments/paddle-android/prepare.py "$RUNNER_TEMP/ocr-lab"
+      - name: Build and verify independent debug APK
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+          cd "$RUNNER_TEMP/ocr-lab/project"
+          bash gradlew --no-daemon :app:assembleDebug
+          mkdir -p "$GITHUB_WORKSPACE/lab-artifact"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/lab-artifact/Book-Worm-OCR-Lab.apk"
+          cd "$GITHUB_WORKSPACE/lab-artifact"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose Book-Worm-OCR-Lab.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging Book-Worm-OCR-Lab.apk | tee badging.txt
+          grep -q "package: name='io.github.hosseinzamaninasab.bookworm.ocrbench'" badging.txt
+          if grep -F 'android.permission.INTERNET' badging.txt; then exit 1; fi
+          python - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("Book-Worm-OCR-Lab.apk") as z:
+              names=set(z.namelist())
+              required={"assets/models/det/inference.onnx","assets/models/rec/inference.onnx","assets/models/rec/inference.yml","assets/eng.traineddata","assets/notices/LICENSE-PaddleOCR"}
+              assert required <= names, required-names
+              for abi in ("arm64-v8a","x86_64"):
+                  assert f"lib/{abi}/libtesseract.so" in names
+                  assert f"lib/{abi}/libonnxruntime.so" in names
+              assert not any(n.lower().endswith((".pdf",".cbz",".jpg",".jpeg",".keystore",".jks",".p12")) for n in names)
+          PY
+          sha256sum Book-Worm-OCR-Lab.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Book-Worm-OCR-Lab
+          path: lab-artifact/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Prepare Android emulator
+        timeout-minutes: 14
+        shell: bash
+        run: |
+          set -euxo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-ocr-lab-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager --install "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/ocr-avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf '%s\n' "ANDROID_USER_HOME=$ANDROID_USER_HOME" "ANDROID_EMULATOR_HOME=$ANDROID_EMULATOR_HOME" "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          avdmanager create avd --force --name ocr_lab --package "system-images;android-35;google_apis;x86_64" --path "$ANDROID_AVD_HOME/ocr_lab.avd" --device pixel_6 <<< no
+      - name: Run both engines on Android, offline
+        timeout-minutes: 14
+        shell: bash
+        run: |
+          set -euxo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          unset ANDROID_SDK_HOME
+          nohup emulator -avd ocr_lab -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -cores 4 -memory 4096 > emulator.log 2>&1 </dev/null &
+          timeout 300 adb wait-for-device
+          for i in $(seq 1 80); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          adb shell input keyevent 82
+          adb install lab-artifact/Book-Worm-OCR-Lab.apk
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          pkg=io.github.hosseinzamaninasab.bookworm.ocrbench
+          adb shell am start -n "$pkg/.MainActivity" --ez run_both true
+          for i in $(seq 1 150); do
+            if adb shell run-as "$pkg" test -s files/bench-paddle.json; then break; fi
+            sleep 2
+          done
+          mkdir -p emulator-results
+          adb shell run-as "$pkg" cat files/bench-tess.json > emulator-results/tess.json
+          adb shell run-as "$pkg" cat files/bench-paddle.json > emulator-results/paddle.json
+          python - <<'PY'
+          import json
+          for name in ('tess','paddle'):
+              r=json.load(open(f'emulator-results/{name}.json'))
+              assert 'error' not in r,r
+              assert r['measurements']==16 and r['referenceWords']>50 and r['peakPssKiB']>0 and r['medianMs']>0,r
+              print(name, {k:v for k,v in r.items() if k != 'timings'})
+          PY
+          adb logcat -d -s BW_OCR_BENCH > emulator-results/ocr-log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-OCR-Lab-emulator-results
+          path: |
+            emulator-results
+            emulator.log
+          retention-days: 7
+          if-no-files-found: warn
