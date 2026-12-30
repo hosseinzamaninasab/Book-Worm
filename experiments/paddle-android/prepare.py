@@ -13,6 +13,13 @@ subprocess.run(['git','-C',str(checkout),'checkout','--detach','FETCH_HEAD'],che
 project=target/'project'
 shutil.copytree(checkout/'deploy/ppocr-android',project,ignore=shutil.ignore_patterns('app','.gradle','build'))
 shutil.copytree(src/'app',project/'app')
+# Use the official OpenCV Maven artifact, not the aging unofficial QuickBird AAR.
+catalog=project/'gradle/libs.versions.toml'
+catalog.write_text(catalog.read_text().replace('opencv = "4.5.3"','opencv = "4.12.0"').replace('group = "com.quickbirdstudios", name = "opencv"','group = "org.opencv", name = "opencv"'))
+# Keep the upstream loader but surface its true linker failure instead of
+# collapsing every UnsatisfiedLinkError into a Boolean.
+loader=project/'ppocr-sdk/src/main/java/com/paddle/ocr/util/OpenCVUtils.kt'
+loader.write_text(loader.read_text().replace('Log.e("OpenCVUtils", "Failed to initialize OpenCV: ${e.message}")','throw e'))
 settings=project/'settings.gradle.kts'
 settings.write_text('''pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement {
