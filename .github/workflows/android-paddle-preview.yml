@@ -1,0 +1,200 @@
+name: Android Paddle Preview
+on:
+  push:
+    branches: ['feature/android-paddle-reader']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-paddle-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    if: github.ref == 'refs/heads/feature/android-paddle-reader'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - run: npm ci
+      - run: npm test
+      - run: npm run android:prepare
+      - name: Check official Android SDK
+        shell: bash
+        run: |
+          set -euxo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          if [ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ]; then sdkmanager --install "platforms;android-36"; fi
+          if [ ! -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]; then sdkmanager --install "build-tools;36.0.0"; fi
+      - name: Build isolated debug ARM64 and emulator APKs
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Verify package identity, signatures, models and ABI
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p preview-artifacts
+          cp android/app/build/outputs/apk/debug/app-arm64-v8a-debug.apk preview-artifacts/Book-Worm-2.3.3-Paddle-Preview.apk
+          cp android/app/build/outputs/apk/debug/app-x86_64-debug.apk preview-artifacts/Book-Worm-Paddle-x86.apk
+          cp android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk preview-artifacts/Book-Worm-androidTest.apk
+          for apk in preview-artifacts/Book-Worm-2.3.3-Paddle-Preview.apk preview-artifacts/Book-Worm-Paddle-x86.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+            "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk" | tee "$apk.badging.txt"
+            grep -q "package: name='io.github.hosseinzamaninasab.bookworm.paddlepreview' versionCode='23010' versionName='2.3.3-paddle.1'" "$apk.badging.txt"
+          done
+          python - <<'PY2'
+          import zipfile,hashlib
+          from pathlib import Path
+          for name,abi in [('Book-Worm-2.3.3-Paddle-Preview.apk','arm64-v8a'),('Book-Worm-Paddle-x86.apk','x86_64')]:
+              with zipfile.ZipFile(Path('preview-artifacts')/name) as z:
+                  files=set(z.namelist())
+                  expected={'assets/public/index.html','assets/public/reader.mjs','assets/public/vendor/eng.traineddata','assets/public/vendor/fas.traineddata','assets/models/det/inference.onnx','assets/models/rec/inference.onnx','assets/models/rec/inference.yml','assets/notices/LICENSE-PaddleOCR',f'lib/{abi}/libonnxruntime.so',f'lib/{abi}/libopencv_java4.so'}
+                  assert expected<=files,expected-files
+                  assert not any(n.lower().endswith(('.pdf','.cbz','.epub','.smartbook','.keystore','.jks','.p12')) for n in files)
+                  assert 'assets/public/sw.js' not in files
+                  for kind,f in [('det','inference.onnx'),('rec','inference.onnx'),('rec','inference.yml')]:
+                      local=Path('android/ppocr-sdk/src/main/assets/models')/kind/f
+                      assert hashlib.sha256(z.read(f'assets/models/{kind}/{f}')).digest()==hashlib.sha256(local.read_bytes()).digest()
+          PY2
+          (cd preview-artifacts && sha256sum Book-Worm-2.3.3-Paddle-Preview.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Book-Worm-Paddle-Preview-ARM64
+          path: |
+            preview-artifacts/Book-Worm-2.3.3-Paddle-Preview.apk
+            preview-artifacts/SHA256SUMS.txt
+            preview-artifacts/Book-Worm-2.3.3-Paddle-Preview.apk.badging.txt
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Book-Worm-Paddle-x86
+          path: preview-artifacts/Book-Worm-Paddle-x86.apk
+          retention-days: 7
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Book-Worm-Paddle-smoke-test
+          path: preview-artifacts/Book-Worm-androidTest.apk
+          retention-days: 7
+          if-no-files-found: error
+  smoke:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Book-Worm-Paddle-x86
+          path: artifacts
+      - uses: actions/download-artifact@v4
+        with:
+          name: Book-Worm-Paddle-smoke-test
+          path: artifacts
+      - name: Configure KVM and SDK system image
+        timeout-minutes: 14
+        shell: bash
+        run: |
+          set -euxo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          test -e /dev/kvm
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-bookworm-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          # The hosted runner image may not contain the emulator package.
+          timeout --kill-after=20s 720s sdkmanager --install "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64" 2>&1 | tee sdk-image.log
+          test -x "$ANDROID_HOME/emulator/emulator"
+          timeout 30 "$ANDROID_HOME/emulator/emulator" -accel-check
+          # Share an explicit AVD home across the SDK, emulator, and later steps.
+          export ANDROID_USER_HOME="$RUNNER_TEMP/bookworm-android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf '%s\n' "ANDROID_USER_HOME=$ANDROID_USER_HOME" "ANDROID_EMULATOR_HOME=$ANDROID_EMULATOR_HOME" "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          timeout --kill-after=10s 60s avdmanager --verbose create avd --force --name bookworm_ci --package "system-images;android-35;google_apis;x86_64" --path "$ANDROID_AVD_HOME/bookworm_ci.avd" --device "pixel_6" <<< no 2>&1 | tee avd-create.log
+          test -f "$ANDROID_AVD_HOME/bookworm_ci.ini"
+          test -f "$ANDROID_AVD_HOME/bookworm_ci.avd/config.ini"
+          timeout 20s emulator -list-avds | grep -Fx bookworm_ci
+      - name: Boot the Android emulator (API 35)
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euxo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          unset ANDROID_SDK_HOME
+          test -f "$ANDROID_AVD_HOME/bookworm_ci.ini"
+          timeout 20s adb start-server
+          nohup emulator -avd bookworm_ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 4 -memory 4096 > emulator.log 2>&1 </dev/null &
+          emulator_pid=$!
+          # If the emulator exits before ADB connects, report its real error immediately.
+          for n in $(seq 1 60); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then cat emulator.log; exit 1; fi
+            if timeout 4s adb get-state 2>/dev/null | grep -Fxq device; then break; fi
+            sleep 3
+          done
+          timeout 15s adb get-state | grep -Fx device
+          for n in $(seq 1 60); do
+            if [ "$(timeout 10s adb shell getprop sys.boot_completed | tr -d '\r' || true)" = 1 ]; then break; fi
+            sleep 3
+          done
+          test "$(timeout 20s adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+          timeout 20s adb shell input keyevent 82
+          timeout 20s adb shell settings put global window_animation_scale 0
+          timeout 20s adb shell settings put global transition_animation_scale 0
+          timeout 20s adb shell settings put global animator_duration_scale 0
+          timeout 30s adb shell dumpsys webviewupdate | tee webview.txt
+      - name: Install beta and exercise packaged reader offline
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          set -euxo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 90s adb install -r artifacts/Book-Worm-Paddle-x86.apk
+          timeout 90s adb install -r artifacts/Book-Worm-androidTest.apk
+          timeout 30s adb shell cmd connectivity airplane-mode enable
+          timeout 20s adb shell svc wifi disable
+          timeout 20s adb shell svc data disable
+          test "$(timeout 20s adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          test "$(timeout 20s adb shell settings get global wifi_on | tr -d '\r')" = 0
+          # Android keeps the user's mobile-data preference even in airplane mode.
+          # Confirm that the device actually has no usable default network instead.
+          for n in $(seq 1 15); do
+            timeout 15s adb shell dumpsys connectivity > connectivity.txt
+            if grep -Eq '^[[:space:]]*Active default network: none[[:space:]]*$' connectivity.txt; then break; fi
+            sleep 2
+          done
+          grep -E '^[[:space:]]*Active default network: none[[:space:]]*$' connectivity.txt
+          timeout --kill-after=15s 600s adb shell am instrument -w -r io.github.hosseinzamaninasab.bookworm.paddlepreview.test/androidx.test.runner.AndroidJUnitRunner | tee smoke-result.txt
+          grep -q 'OK (3 tests)' smoke-result.txt
+      - name: Collect diagnostics
+        if: always()
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout --kill-after=5s 20s adb devices -l > adb-devices.txt 2>&1 || true
+          timeout --kill-after=5s 30s adb logcat -d > android-logcat.txt 2>&1 || true
+          timeout --kill-after=5s 15s adb emu kill || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Book-Worm-Paddle-smoke-diagnostics
+          path: |
+            sdk-image.log
+            avd-create.log
+            emulator.log
+            webview.txt
+            connectivity.txt
+            adb-devices.txt
+            android-logcat.txt
+            smoke-result.txt
+          retention-days: 7

@@ -139,7 +139,11 @@ export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, prefer
       nativeComic=nativeComicPlugin();
       if(nativeComic){
         try {
-          const result=await scanNativeComic(pg,region,tapPoint,nativeComic,requireActive,value=>render=value,onProgress);
+          const w=.84,h=Math.min(1,.70*bounds.width/bounds.height);
+          const broad={x:Math.max(0,Math.min(1-w,tapPoint.x-w/2)),y:Math.max(0,Math.min(1-h,tapPoint.y-h/2)),w,h};
+          const result=await scanNativeComic(pg,broad,tapPoint,nativeComic,requireActive,value=>render=value,onProgress,{
+            engine:'paddle-v6',method:'eng-comic-ocr-v12',repairOutline:true
+          });
           requireActive();
           if(result){succeeded=true;return result;}
         }catch(error){requireActive();if(error?.name==='TimeoutError')throw error;} // Bounded local fallback, never send an image.
@@ -321,7 +325,7 @@ export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, prefer
       if (comic) found.sort((a,b)=>a.words[0][2]-b.words[0][2]);
       groups = mergeComicRegions(groups, found);
     }
-    const method = comic ? (native?'eng-comic-ocr-v10':'eng-comic-ocr-v6') : languages[language] + '-ocr';
+    const method = comic ? (native?'eng-comic-ocr-fallback-v12':'eng-comic-ocr-v6') : languages[language] + '-ocr';
     const result={page:pg.pageNumber,method,groups:comic?joinComicParagraphs(groups,base.height/base.width):groups};
     if(boundedTap&&comic){
       const hit=nearestBubble(result,tapPoint,language),selected=hit&&result.groups[hit.g];
@@ -338,7 +342,7 @@ export function ocrJob(pg, onProgress, language = 'de', region, tapPoint, prefer
         uncertainWords=selected.words.filter(w=>w[5]<75).length;
       }
       const quality={complete:!!selected&&!clipped&&missingRows===0,clipped,isolated:false,missingRows,uncertainWords,
-        disagreements:0,corrected:0,engine:'wasm',renderMs:Math.round(renderMs),recognizeMs:Math.round(recognizeMs),
+        disagreements:0,corrected:0,engine:native?'tesseract-wasm':'wasm',renderMs:Math.round(renderMs),recognizeMs:Math.round(recognizeMs),
         setupMs:Math.round(setupMs),prepMs:Math.max(0,Math.round(performance.now()-began-renderMs-recognizeMs-setupMs)),
         totalMs:Math.round(performance.now()-began),passes,renders,retries:Math.max(0,passes-1),expanded:false};
       result.quality=quality;if(selected)selected.quality=quality;

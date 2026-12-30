@@ -50,3 +50,18 @@ test('new native OCR revision replaces stale complete data with honest incomplet
  const data=mergeBubbleData(old,{page:1,method:'eng-comic-ocr-v10',groups:[{...edited,quality:{complete:false}}]});
  assert.equal(data.groups[0].words[1][0],'AGAIN');assert.equal(data.groups[0].quality.complete,false);assert.equal(freshBubble(data,{g:0,w:0}),true);
 });
+
+test('Paddle Android preview re-reads older native OCR, keeps fresh Paddle and digital text',()=>{
+ const old={method:'eng-comic-ocr-v10',groups:[a]};
+ assert.equal(freshBubble(old,{g:0,w:0},true),false);
+ assert.equal(freshBubble({...old,method:'eng-comic-ocr-v12'},{g:0,w:0},true),true);
+ assert.equal(freshBubble({...old,method:'pdf-text-v2'},{g:0,w:0},true),true);
+});
+test('isolated reread removes all stale fragments but preserves outside words',()=>{
+ const prev={page:1,method:'eng-comic-ocr-v10',groups:[a,{words:[['OLD',.21,.19,.09,.015,90]],kind:'paragraph'},b]};
+ const n={...edited,bubble:{x:.16,y:.12,w:.44,h:.15,bands:[[.12,.27,.16,.60]]},quality:{complete:true,isolated:true,engine:'paddle-v6'}};
+ const data=mergeBubbleData(prev,{page:1,method:'eng-comic-ocr-v12',groups:[n]});
+ assert.equal(data.groups.length,2);
+ assert.equal(data.groups[0].words[0][0],'LEVEL');
+ assert.equal(data.groups[1].words[0][0],'HELLO');
+});

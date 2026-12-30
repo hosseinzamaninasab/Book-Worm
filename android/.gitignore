@@ -105,3 +105,6 @@ app/src/main/res/drawable-nodpi/bookworm_*.png
 key.properties
 *.p12
 *.pem
+
+# Generated pinned PaddleOCR SDK and models
+ppocr-sdk/

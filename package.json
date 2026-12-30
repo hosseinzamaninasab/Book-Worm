@@ -11,7 +11,7 @@
     "start": "node scripts/serve.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs",
-    "android:prepare": "npm run build && node scripts/prepare-android-assets.mjs && cap sync android",
+    "android:prepare": "python3 scripts/prepare-paddle-android.py && npm run build && node scripts/prepare-android-assets.mjs && cap sync android",
     "android:debug": "npm run android:prepare && cd android && ./gradlew --no-daemon :app:assembleDebug"
   },
   "devDependencies": {

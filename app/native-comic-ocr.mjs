@@ -76,6 +76,46 @@ export function locateBubble(rgba, width, height, tx, ty, strict=false) {
   return result;
 }
 
+/** Repair tiny breaks in a light balloon outline for geometry only. The
+ * original, unmodified pixels still feed OCR; never alter the page image.
+ * A 2px dark dilation on a <=720px preview closes thin printing gaps. */
+export function repairLightBubble(rgba,width,height,tx,ty){
+  const size=width*height,gray=new Uint8Array(size),horizontal=new Uint8Array(size),pixels=new Uint8ClampedArray(size*4);
+  for(let i=0;i<size;i++)gray[i]=(rgba[4*i]*3+rgba[4*i+1]*6+rgba[4*i+2])/10;
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const i=y*width+x;let min=255;
+    for(let xx=Math.max(0,x-2);xx<=Math.min(width-1,x+2);xx++)min=Math.min(min,gray[y*width+xx]);
+    horizontal[i]=min;
+  }
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    let min=255;for(let yy=Math.max(0,y-2);yy<=Math.min(height-1,y+2);yy++)min=Math.min(min,horizontal[yy*width+x]);
+    const i=(y*width+x)*4;pixels[i]=pixels[i+1]=pixels[i+2]=min;pixels[i+3]=255;
+  }
+  const result=locateBubble(pixels,width,height,tx,ty);
+  return result.mask&&!result.mask.dark?result.mask:null;
+}
+
+// Short ink notches at the edge can be part of a printed word (the
+// lettering occasionally contacts or crosses the balloon outline). Close
+// only vertically bounded gaps, never inflate the outer box or join an
+// independent component. The text is still measured on original pixels.
+export function fillBalloonNotches(mask,width){
+  const inside=mask.inside.slice(),limit=Math.min(24,Math.max(3,Math.round((mask.bottom-mask.top)*.075)));
+  for(let x=mask.left;x<mask.right;x++){
+    let last=-1,run=0;
+    for(let y=mask.top;y<mask.bottom;y++){
+      if(!mask.inside[y*width+x])continue;
+      if(last>=0&&y>last+1){
+        if(y-last-1<=limit&&run>=3&&y+2<mask.bottom&&mask.inside[(y+1)*width+x]&&mask.inside[(y+2)*width+x])
+          for(let row=last+1;row<y;row++)inside[row*width+x]=1;
+        run=0;
+      }
+      run++;last=y;
+    }
+  }
+  return {...mask,inside};
+}
+
 export function bubbleMask(rgba,width,height,tx,ty){
   return locateBubble(rgba,width,height,tx,ty).mask;
 }
@@ -261,10 +301,11 @@ export function unshearWords(words,shear,pad){
   });
 }
 
-export async function scanNativeComic(pg,region,tapPoint,plugin,check,assignRender,onProgress){
+export async function scanNativeComic(pg,region,tapPoint,plugin,check,assignRender,onProgress,options={}){
+  const limits=options.limits||nativeComicLimits,engine=options.engine||'native',method=options.method||'eng-comic-ocr-v10';
   lastStats=null;
   const began=performance.now(),base=pg.getViewport({scale:1}),pageAspect=base.height/base.width;
-  const deadline=began+nativeComicLimits.deadlineMs;
+  const deadline=began+limits.deadlineMs;
   let renderMs=0,prepMs=0,setupMs=0,recognizeMs=0,passes=0,renders=0,expanded=false;
   let workingRegion=region;
   const allocated=new Set();
@@ -274,7 +315,7 @@ export async function scanNativeComic(pg,region,tapPoint,plugin,check,assignRend
   const release=entry=>{if(entry){entry.canvas.width=entry.canvas.height=0;allocated.delete(entry);}};
   const releaseAll=()=>{for(const entry of [...allocated])release(entry);};
   const remaining=()=>deadline-performance.now();
-  const canRead=()=>passes<nativeComicLimits.maxPasses&&remaining()>300;
+  const canRead=()=>passes<limits.maxPasses&&remaining()>300;
   const recognize=async(image,psm)=>{
     check();
     if(!canRead())return [];
@@ -282,8 +323,9 @@ export async function scanNativeComic(pg,region,tapPoint,plugin,check,assignRend
     let timer;
     try{
       const timeout=new Promise((_,reject)=>{timer=setTimeout(()=>reject(new DOMException('OCR timed out','TimeoutError')),Math.max(1,remaining()));});
-      const result=await Promise.race([plugin.recognize({base64:image.canvas.toDataURL('image/png').split(',')[1],psm}),timeout]);
+      const result=await Promise.race([plugin.recognizeCanvas ? plugin.recognizeCanvas(image.canvas,psm) : plugin.recognize({base64:image.canvas.toDataURL('image/png').split(',')[1],psm}),timeout]);
       check();
+      if(engine==='paddle-v6'&&result.engine!=='paddle-v6')throw Error('PaddleOCR engine mismatch');
       setupMs+=Number(result.setupMs)||0;recognizeMs+=Number(result.recognizeMs)||0;
       return result.words||[];
     }catch(error){
@@ -303,10 +345,10 @@ export async function scanNativeComic(pg,region,tapPoint,plugin,check,assignRend
     return Object.values(edges).some(Boolean)?edges:null;
   };
   try{
-    for(let attempt=0;attempt<nativeComicLimits.maxRenders;attempt++){
+    for(let attempt=0;attempt<limits.maxRenders;attempt++){
     check();releaseAll();
     const renderStart=performance.now(),crop=workingRegion;
-    const scale=Math.min(3,nativeComicLimits.maxSide/Math.max(base.width*crop.w,base.height*crop.h));
+    const scale=Math.min(3,limits.maxSide/Math.max(base.width*crop.w,base.height*crop.h));
     const vp=pg.getViewport({scale}),source=make(vp.width*crop.w,vp.height*crop.h);
     const render=pg.render({canvasContext:source.ctx,viewport:vp,transform:[1,0,0,1,-vp.width*crop.x,-vp.height*crop.y]});
     renders++;assignRender(render);await render.promise;check();renderMs+=performance.now()-renderStart;
@@ -315,11 +357,15 @@ export async function scanNativeComic(pg,region,tapPoint,plugin,check,assignRend
     const pw=preview.canvas.width,ph=preview.canvas.height;
     preview.ctx.drawImage(source.canvas,0,0,pw,ph);
     const tapX=(tapPoint.x-crop.x)/crop.w*pw,tapY=(tapPoint.y-crop.y)/crop.h*ph;
-    const located=locateBubble(preview.ctx.getImageData(0,0,pw,ph).data,pw,ph,tapX,tapY),mask=located.mask;
+    const previewPixels=preview.ctx.getImageData(0,0,pw,ph).data;
+    const located=locateBubble(previewPixels,pw,ph,tapX,tapY);
+    const initialMask=located.mask||(options.repairOutline?repairLightBubble(previewPixels,pw,ph,tapX,tapY):null);
+    const mask=initialMask&&!initialMask.dark&&options.repairOutline?fillBalloonNotches(initialMask,pw):initialMask;
     if(!mask&&located.clipped&&!expanded){
       const wider=expandBubbleRegion(crop,located.clipped,pageAspect);
       if(wider){expanded=true;workingRegion=wider;prepMs+=performance.now()-prepStart;continue;}
     }
+    if(options.isolationOnly&&!mask)return null;
     const geometry=mask?bubbleGeometry(mask,crop,pw,ph):null;
     const inside=word=>{
       if(!mask)return true;
@@ -370,7 +416,7 @@ export async function scanNativeComic(pg,region,tapPoint,plugin,check,assignRend
       const ordered=punctuation(words,pageAspect);
       return ordered.length?[{kind:'paragraph',words:ordered,...(geometry?.bands.length&&{bubble:geometry})}]:[];
     };
-    let groups=grouped(primary),data={page:pg.pageNumber,method:'eng-comic-ocr-v10',groups};
+    let groups=grouped(primary),data={page:pg.pageNumber,method,groups};
     let hit=nearestBubble(data,tapPoint,'en-comic'),selected=hit&&groups[hit.g];
     const edges=!mask&&edgeFor(selected,crop);
     if(edges&&!expanded&&canRead()){
@@ -448,18 +494,18 @@ export async function scanNativeComic(pg,region,tapPoint,plugin,check,assignRend
         alternatives.push(normalizedWords(await recognize(alternate,mask?6:11),area,alternate.canvas.width,alternate.canvas.height,pad).filter(inside));refresh();
       }finally{release(alternate);}
     }
-    data={page:pg.pageNumber,method:'eng-comic-ocr-v10',groups};
+    data={page:pg.pageNumber,method,groups};
     hit=nearestBubble(data,tapPoint,'en-comic');selected=hit&&groups[hit.g];
     const missingRows=missedLines(relevant,groups).length,uncertainWords=selected?.words.filter(a=>a[5]<75).length||0;
     const clipped=!mask&&Boolean(located.clipped||edgeFor(selected,crop));
     const valid=selected&&selected.words.some(w=>/[A-Za-z0-9]/.test(w[0]))&&
       (!!mask||selected.words.some(w=>w[5]>=75)&&selected.words.reduce((a,w)=>a+w[5],0)/selected.words.length>=58);
     const quality={complete:!!valid&&!clipped&&missingRows===0,clipped,isolated:!!mask,missingRows,uncertainWords,
-      disagreements:merged.disagreements,corrected:merged.corrected,engine:'native',
+      disagreements:merged.disagreements,corrected:merged.corrected,engine,
       renderMs:Math.round(renderMs),prepMs:Math.round(prepMs),setupMs,recognizeMs,totalMs:Math.round(performance.now()-began),
       retries:Math.max(0,passes-1),passes,renders,expanded};
     if(selected)selected.quality=quality;
-    lastStats={...quality,accepted:!!valid};
+    if(engine==='native'||engine==='paddle-v6')lastStats={...quality,accepted:!!valid};
     onProgress(1);
     return valid?{...data,quality}:null;
     }

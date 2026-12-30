@@ -4,6 +4,7 @@ import {selection,lookup} from './translation.mjs';
 import {translateOnline,requestParts} from './online.mjs';
 import {checkPage} from './packages.mjs';
 import {get,change} from './storage.mjs';
+import {isAndroidNative} from './native-android.mjs';
 
 const labels={
  en:['Reading bubble…','Translating…','Waiting for MyMemory…','Original','Correct original','Study','Close','More','Translate online','Try translation again','Read again','Select region','No reliable text found. Tap closer or select a region.','New translation needs internet.','Save','Cancel','Show dialogue','Word','Dialogue','Reading cancelled.'],
@@ -53,7 +54,35 @@ function similar(a,b){
   return dx<Math.max(a.w,b.w)*.48&&dy<Math.max(a.h,b.h)*.48;
 }
 export function mergeBubbleData(previous,detected){
-  const groups=(previous?.groups||[]).map(g=>({...g,ocrRevision:g.ocrRevision||previous.method}));
+  let groups=(previous?.groups||[]).map(g=>({...g,ocrRevision:g.ocrRevision||previous.method}));
+  // Earlier page scans could store several partial paragraphs inside one
+  // balloon. Replacing just the first matching block leaves stale fragments
+  // that can still win the exact-word hit test. Replace only words inside
+  // the measured balloon geometry, retaining neighboring dialogue.
+  const only=detected.groups.length===1&&detected.groups[0];
+  const shape=only?.bubble;
+  if(only?.quality?.isolated&&validRect(shape)&&Array.isArray(shape.bands)&&shape.bands.length&&shape.bands.every(b=>
+    Array.isArray(b)&&b.length===4&&b.every(Number.isFinite)&&b[0]>=shape.y-1e-6&&b[1]<=shape.y+shape.h+1e-6&&
+    b[2]>=shape.x-1e-6&&b[3]<=shape.x+shape.w+1e-6&&b[1]>b[0]&&b[3]>b[2])){
+    const fresh={...only,ocrRevision:detected.method};
+    const complete=groups.find(g=>g.ocrRevision===fresh.ocrRevision&&g.quality?.complete&&similar(boundsFor(g),boundsFor(fresh)));
+    if(complete&&fresh.quality?.complete===false)return {...previous,groups};
+    const within=word=>{
+      const x=word[1]+word[3]/2,y=word[2]+word[4]/2;
+      return shape.bands.some(([t,b,l,r])=>y>=t&&y<=b&&x>=l&&x<=r);
+    };
+    groups=groups.flatMap(old=>{
+      // A verified, independent balloon should not be split by an
+      // overlapping rectangle. Actual word centers must support removal.
+      const outside=old.words.filter(w=>!within(w));
+      if(!outside.length)return [];
+      if(outside.length===old.words.length)return [old];
+      const {bubble,quality,...rest}=old;
+      return [{...rest,words:outside,quality:{...quality,complete:false}}];
+    });
+    groups.push(fresh);
+    return {...detected,groups};
+  }
   const inserted=new Set();
   for(const g of detected.groups){
     const fresh={...g,ocrRevision:detected.method};
@@ -81,10 +110,10 @@ export function withSourceEdit(row,mode,box,text){
   return {...row,sourceEdits:[...list,{mode,box,text:text.trim(),updated:Date.now()}].slice(-200)};
 }
 export function pageData(row){return row?.active==='ocr'?row.ocr||row.prepared:row?.prepared||row?.ocr;}
-export function freshBubble(data,hit){
+export function freshBubble(data,hit,native=isAndroidNative()){
   if(!hit)return false;
   const method=data.groups[hit.g]?.ocrRevision||data.method||'';
-  return !/^eng-comic-ocr-v[1-9]$/.test(method)&&method!=='eng-ocr';
+  return !(native?/^eng-comic-ocr-v(?:[1-9]|10|11)$/:/^eng-comic-ocr-v[1-9]$/).test(method)&&method!=='eng-ocr';
 }
 export function pointInFrame(frame,x,y,scale=1){
   const r=frame.getBoundingClientRect();
@@ -268,7 +297,7 @@ export class QuickReader {
     this.checkVisibility();if(!this.currentFor(c))return;
     c.answer=answer;this.sourceText.textContent=c.selected?.original||'';
     this.sourceText.lang=bookLanguage(c.book.language);
-    this.origin.textContent=(answer.label||'')+(c.uncertain?' · OCR':'');
+    this.origin.textContent=[answer.label,c.engineLabel,c.uncertain?'OCR':'' ].filter(Boolean).join(' · ');
     this.originalBtn.hidden=!c.selected;this.editBtn.hidden=!c.selected;
     this.meaning.textContent=answer.meaning||answer.message||'';
     this.meaning.lang=answer.meaning?c.target:'en';this.status.textContent='';
@@ -347,6 +376,8 @@ export class QuickReader {
       c.uncertain=!c.selected.sourceEdited&&(c.incomplete||c.selected.indices.some(i=>data.groups[hit.g].words[i][5]<75));
       c.timing.textMs=Math.round(performance.now()-c.began);
       const q=data.groups[hit.g].quality||data.quality;
+      const revision=data.groups[hit.g].ocrRevision||data.method;
+      c.engineLabel=q?.engine==='paddle-v6'||revision==='eng-comic-ocr-v12'?'OCR: PaddleOCR v6':revision==='eng-comic-ocr-fallback-v12'?'OCR: Tesseract fallback':'';
       if(q)for(const key of ['renderMs','prepMs','setupMs','recognizeMs','totalMs','retries','passes','renders']){
         if(Number.isFinite(q[key]))c.timing['engine'+key[0].toUpperCase()+key.slice(1)]=q[key];
       }
