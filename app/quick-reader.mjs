@@ -300,7 +300,7 @@ export class QuickReader {
     this.checkVisibility();if(!this.currentFor(c))return;
     c.answer=answer;this.sourceText.textContent=c.selected?.original||'';
     this.sourceText.lang=bookLanguage(c.book.language);
-    this.origin.textContent=[answer.label,c.engineLabel,c.uncertain?'OCR':'' ].filter(Boolean).join(' · ');
+    this.origin.textContent=(answer.label||'')+(c.uncertain?' · OCR':'');
     this.originalBtn.hidden=!c.selected;this.editBtn.hidden=!c.selected;
     this.meaning.textContent=answer.meaning||answer.message||'';
     this.meaning.lang=answer.meaning?c.target:'en';this.status.textContent='';
@@ -379,9 +379,6 @@ export class QuickReader {
       c.uncertain=!c.selected.sourceEdited&&(c.incomplete||c.selected.indices.some(i=>data.groups[hit.g].words[i][5]<75));
       c.timing.textMs=Math.round(performance.now()-c.began);
       const q=data.groups[hit.g].quality||data.quality;
-      const revision=data.groups[hit.g].ocrRevision||data.method;
-      c.engineLabel=q?.engine==='paddle-v6'||revision==='eng-comic-ocr-v13'?'OCR: PaddleOCR v6':revision==='eng-comic-ocr-fallback-v13'?'OCR: Tesseract fallback':'';
-      this.origin.textContent=c.engineLabel;
       if(q)for(const key of ['renderMs','prepMs','setupMs','recognizeMs','totalMs','retries','passes','renders']){
         if(Number.isFinite(q[key]))c.timing['engine'+key[0].toUpperCase()+key.slice(1)]=q[key];
       }

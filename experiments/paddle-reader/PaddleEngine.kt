@@ -71,8 +71,8 @@ class PaddleEngine(context: Context) {
         return out
     }
 
-    fun recognize(bitmap:Bitmap):JSONArray {
-        val result=runBlocking{checkNotNull(ocr).recognize(bitmap)}
+    fun recognize(bitmap:Bitmap, detSide:Int):JSONArray {
+        val result=runBlocking{checkNotNull(ocr).recognize(bitmap, detSide.coerceIn(480,704))}
         val out=JSONArray()
         for((lineId,line) in result.results.withIndex()){
             val tokens=line.text.trim().split(Regex("\\s+")).filter{it.isNotBlank()}

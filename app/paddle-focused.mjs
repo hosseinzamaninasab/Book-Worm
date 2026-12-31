@@ -62,6 +62,17 @@ export function paddleFocusRows(rows,point,inside=null){
 }
 function rowBox(rows){return box(rows.flatMap(r=>r.words));}
 function avgConfidence(rows){return rows.reduce((a,r)=>a+r.conf,0)/Math.max(1,rows.length);}
+// On the normal 480px detector input, tiny rows can contain only a few
+// pixels of ink. A bounded detail pass uses the same local ONNX sessions.
+export function needsPaddleDetail(rows,width,height){
+  if(!rows.length)return true;
+  const scale=Math.min(1,480/Math.max(1,width,height));
+  return rows.some(row=>h(row)*scale<14);
+}
+export function paddleTapDetailBounds(point,width,height){
+  const hw=Math.max(16,width*.23),hh=Math.max(16,height*.29);
+  return {x0:point.x-hw,y0:point.y-hh,x1:point.x+hw,y1:point.y+hh};
+}
 function normalize(rows,area,width,height){
   return rows.flatMap(r=>{const out=[];for(const w of r.words){const old=out.at(-1);if(old&&/^[!?….]+$/u.test(w.text)){out[out.length-1]={...old,text:old.text+w.text,x0:Math.min(old.x0,w.x0),y0:Math.min(old.y0,w.y0),x1:Math.max(old.x1,w.x1),y1:Math.max(old.y1,w.y1),confidence:Math.min(old.confidence,w.confidence)};}else out.push(w);}return out;}).map(w=>{
     const a=clamp(w.x0/width,0,1),b=clamp(w.y0/height,0,1),c=clamp(w.x1/width,0,1),d=clamp(w.y1/height,0,1);
@@ -108,7 +119,7 @@ function croppedArea(area,source,region){
 export async function scanPaddleComic(pg,region,tap,plugin,check,assignRender,onProgress){
   setNativeComicStats(null);
   const start=performance.now(),base=pg.getViewport({scale:1}),maxSide=1500;
-  let renderMs=0,recognizeMs=0,setupMs=0,passes=0,prepMs=0,source,tight;
+  let renderMs=0,recognizeMs=0,setupMs=0,passes=0,prepMs=0,source,tight,detailPass=false;
   try{
     check();const scale=Math.min(3,maxSide/Math.max(base.width*region.w,base.height*region.h)),vp=pg.getViewport({scale});
     source=canvas(vp.width*region.w,vp.height*region.h);const t=performance.now();
@@ -116,8 +127,8 @@ export async function scanPaddleComic(pg,region,tap,plugin,check,assignRender,on
     assignRender(render);await render.promise;check();renderMs=performance.now()-t;
     const point={x:(tap.x-region.x)/region.w*source.width,y:(tap.y-region.y)/region.h*source.height};
     const tPrep=performance.now(),shape=shapeAt(source,point);prepMs+=performance.now()-tPrep;
-    const read=async(bmp,area,point,filter=null)=>{
-      check();passes++;const r=await plugin.recognize({base64:bmp.toDataURL('image/png').split(',')[1],psm:11});
+    const read=async(bmp,area,point,filter=null,detSide=480)=>{
+      check();passes++;const r=await plugin.recognize({base64:bmp.toDataURL('image/png').split(',')[1],psm:11,detSide});
       check();if(r.engine!=='paddle-v6')throw Error('PaddleOCR engine mismatch');
       recognizeMs+=Number(r.recognizeMs)||0;setupMs+=Number(r.setupMs)||0;
       const rows=paddleRows(r.words);
@@ -148,6 +159,8 @@ export async function scanPaddleComic(pg,region,tap,plugin,check,assignRender,on
       retryBounds={x0:shape.bounds.x0-lh*.30,y0:shape.bounds.y0-lh*.30,x1:shape.bounds.x1+lh*.30,y1:shape.bounds.y1+lh*.30};
     }else if(a){
       retryBounds={x0:a.x0-lh*1.45,y0:a.y0-lh*1.6,x1:a.x1+lh*1.45,y1:a.y1+lh*1.6};
+    }else{
+      retryBounds=paddleTapDetailBounds(point,source.width,source.height);
     }
     const missingFor=reading=>trusted&&shape?shape.ink.filter(([a,b])=>{
       const top=region.y+a*region.h,bottom=region.y+b*region.h;
@@ -158,15 +171,22 @@ export async function scanPaddleComic(pg,region,tap,plugin,check,assignRender,on
       });
     }).length:0;
     const narrowLong=trusted&&best.selected.length>=3&&h(shape.bounds)/ Math.max(1,w(shape.bounds))>1.20;
-    if(retryBounds&&(!trusted||!best.selected.length||avgConfidence(best.selected)<86||missingFor(best)>0||narrowLong)&&performance.now()-start<6500){
+    const fine=needsPaddleDetail(best.selected,source.width,source.height);
+    if(retryBounds&&(!trusted||!best.selected.length||avgConfidence(best.selected)<86||missingFor(best)>0||narrowLong||fine)&&performance.now()-start<6500){
       const close=croppedArea(region,source,retryBounds);tight=close.bmp;
       if(shape?.mask?.dark&&!a){const c=tight.getContext('2d'),im=c.getImageData(0,0,tight.width,tight.height);for(let i=0;i<im.data.length;i+=4)for(let k=0;k<3;k++)im.data[i+k]=255-im.data[i+k];c.putImageData(im,0,0);}
       const p={x:(tap.x-close.area.x)/close.area.w*tight.width,y:(tap.y-close.area.y)/close.area.h*tight.height};
       const filter=trusted?(x,y)=>shape.contains(close.region.x0+x/tight.width*(close.region.x1-close.region.x0),close.region.y0+y/tight.height*(close.region.y1-close.region.y0)):null;
-      const next=await read(tight,close.area,p,filter);
-      if(next.selected.length&&(next.selected.length>best.selected.length||next.selected.length===best.selected.length&&(missingFor(next)<missingFor(best)||avgConfidence(next.selected)>=avgConfidence(best.selected)+.5)))best=next;
+      // Higher detector resolution is reserved for small or missed text. The
+      // usual 480px path is kept for standard lettering and the scan remains
+      // limited to two passes with a tightly bounded image.
+      detailPass=fine;
+      const next=await read(tight,close.area,p,filter,fine?704:480);
+      const sameRows=next.selected.length===best.selected.length;
+      const moreWords=next.selected.reduce((n,r)=>n+r.words.length,0)>best.selected.reduce((n,r)=>n+r.words.length,0);
+      if(next.selected.length&&(next.selected.length>best.selected.length||sameRows&&(missingFor(next)<missingFor(best)||avgConfidence(next.selected)>=avgConfidence(best.selected)+.5||fine&&moreWords&&avgConfidence(next.selected)>=avgConfidence(best.selected)-3)))best=next;
     }
-    if(!best.selected.length){setNativeComicStats({accepted:false,engine:'paddle-v6',passes});return null;}
+    if(!best.selected.length){setNativeComicStats({accepted:false,engine:'paddle-v6',passes,detailPass});return null;}
     const rows=best.selected,words=normalize(rows,best.area,best.bmp.width,best.bmp.height);
     if(!words.some(a=>/[A-Za-z0-9]/.test(a[0])))return null;
     // Mark uncertain geometry honestly and never claim full-panel OCR is a bubble.
@@ -174,7 +194,7 @@ export async function scanPaddleComic(pg,region,tap,plugin,check,assignRender,on
     const clipped=b.x0<2||b.y0<2||b.x1>W-2||b.y1>H-2;
     const missingRows=missingFor(best);
     const quality={complete:trusted&&!clipped&&missingRows===0&&avgConfidence(rows)>=75,clipped,isolated:trusted,missingRows,uncertainWords:words.filter(a=>a[5]<75).length,
-      engine:'paddle-v6',renderMs:Math.round(renderMs),prepMs:Math.round(prepMs),setupMs,recognizeMs,totalMs:Math.round(performance.now()-start),passes,retries:passes-1,renders:1};
+      engine:'paddle-v6',renderMs:Math.round(renderMs),prepMs:Math.round(prepMs),setupMs,recognizeMs,totalMs:Math.round(performance.now()-start),passes,retries:passes-1,renders:1,detailPass};
     const group={kind:'paragraph',words,quality};
     if(trusted&&shape)group.bubble=bubbleGeometry(shape.mask,region,shape.pw,shape.ph);
     else {

@@ -37,7 +37,8 @@ public final class ComicOcrNative extends Plugin {
     @PluginMethod public void recognize(PluginCall call) {
         String encoded=call.getString("base64");
         Integer psm=call.getInt("psm",6);
-        if(encoded==null||encoded.length()>MAX_ENCODED||psm==null||(psm!=6&&psm!=7&&psm!=11)){call.reject("Invalid OCR crop");return;}
+        Integer detSide=call.getInt("detSide",480);
+        if(encoded==null||encoded.length()>MAX_ENCODED||detSide==null||(detSide!=480&&detSide!=704)||psm==null||(psm!=6&&psm!=7&&psm!=11)){call.reject("Invalid OCR crop");return;}
         final int ticket=generation.incrementAndGet();
         worker.execute(()->{
             Bitmap bitmap=null;
@@ -53,9 +54,9 @@ public final class ComicOcrNative extends Plugin {
                 bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,options);
                 if(bitmap==null)throw new IllegalArgumentException("Invalid OCR bitmap");
                 prepare();long ready=SystemClock.elapsedRealtime();
-                JSArray words=new JSArray(paddle.recognize(bitmap).toString());
+                JSArray words=new JSArray(paddle.recognize(bitmap,detSide).toString());
                 if(ticket!=generation.get()){call.reject("OCR superseded");return;}
-                JSObject result=new JSObject();result.put("words",words);result.put("engine","paddle-v6");
+                JSObject result=new JSObject();result.put("words",words);result.put("engine","paddle-v6");result.put("detSide",detSide);
                 result.put("setupMs",ready-began);result.put("recognizeMs",SystemClock.elapsedRealtime()-ready);call.resolve(result);
             }catch(Exception|LinkageError e){call.reject("PaddleOCR failed");}
             finally{if(bitmap!=null)bitmap.recycle();}

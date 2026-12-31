@@ -15,3 +15,12 @@ test('short word with punctuation is not discarded and punctuation-only row is n
  const rows=paddleRows([...line(1,'WAIT',50,10),...line(2,'NOW...',55,34),...line(3,'!!!',70,58,30)]);
  assert.deepEqual(paddleFocusRows(rows,{x:85,y:32}).map(r=>r.text),['WAIT','NOW...','!!!']);
 });
+
+test('detail pass is triggered by tiny projected letters or a missed first scan, not normal lettering',async()=>{
+ const {needsPaddleDetail,paddleTapDetailBounds}=await import('../app/paddle-focused.mjs');
+ assert.equal(needsPaddleDetail([{y0:10,y1:28}],1500,1000),true);
+ assert.equal(needsPaddleDetail([{y0:10,y1:65}],1500,1000),false);
+ assert.equal(needsPaddleDetail([],1500,1000),true);
+ const crop=paddleTapDetailBounds({x:750,y:500},1500,1000);
+ assert.deepEqual(crop,{x0:405,y0:210,x1:1095,y1:790});
+});
