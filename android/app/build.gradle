@@ -26,8 +26,10 @@ android {
     buildTypes {
         // Debug artifacts can never collide with the owner-signed public app.
         debug {
-            applicationIdSuffix ".paddlepreview3"
-            versionNameSuffix "-paddle.3"
+            if (!project.hasProperty("upgradeTest")) {
+                applicationIdSuffix ".paddlepreview3"
+                versionNameSuffix "-paddle.3"
+            }
         }
         release {
             minifyEnabled false

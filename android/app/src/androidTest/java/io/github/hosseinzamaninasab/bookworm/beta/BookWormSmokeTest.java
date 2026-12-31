@@ -35,8 +35,9 @@ public class BookWormSmokeTest {
         fail("WebView condition did not become true: "+script+" result="+result+" diagnostic="+evaluate(scenario,"JSON.stringify({error:window.__bwSmokeError,text:window.__bwSmokeText})"));
     }
     @Test public void packagedReaderAndExportBridge() throws Exception {
-        assertEquals("io.github.hosseinzamaninasab.bookworm.paddlepreview3",
-                InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName());
+        String target=InstrumentationRegistry.getInstrumentation().getTargetContext().getPackageName();
+        boolean production=target.equals("io.github.hosseinzamaninasab.bookworm");
+        assertTrue(production || target.equals("io.github.hosseinzamaninasab.bookworm.paddlepreview3"));
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             waitTrue(scenario,"Boolean(location.origin==='https://localhost' && document.title==='Book Worm' && window.Capacitor?.isNativePlatform() && window.Capacitor.Plugins.BookWormNative && document.querySelector('#welcome-title') && document.querySelector('#install')?.hidden)");
             String script;
@@ -46,6 +47,7 @@ public class BookWormSmokeTest {
                 while((count=in.read(bytes))!=-1)out.write(bytes,0,count);
                 script=out.toString("UTF-8");
             }
+            evaluate(scenario,"window.__bwSmokeExpected={id:"+org.json.JSONObject.quote(target)+",version:"+org.json.JSONObject.quote(production?"2.3.3":"2.3.3-paddle.3")+"};");
             evaluate(scenario,script);
             try { waitTrue(scenario,"window.__bwSmoke===true"); }
             finally { android.util.Log.i("BookWormPerf",evaluate(scenario,"window.__bwSmokeText")); }

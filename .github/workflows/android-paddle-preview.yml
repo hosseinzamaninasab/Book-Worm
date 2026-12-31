@@ -77,6 +77,63 @@ jobs:
                       assert hashlib.sha256(z.read(f'assets/models/{kind}/{f}')).digest()==hashlib.sha256(local.read_bytes()).digest()
           PY2
           (cd preview-artifacts && sha256sum Book-Worm-2.3.3-Paddle-Beta3.apk > SHA256SUMS.txt)
+      - name: Build unsigned production APKs and isolated upgrade instrumentation
+        working-directory: android
+        run: |
+          set -euxo pipefail
+          ./gradlew --no-daemon :app:assembleRelease
+          ./gradlew --no-daemon -PupgradeTest :app:assembleDebugAndroidTest
+          mkdir -p ../release-artifacts ../upgrade-artifacts
+          cp app/build/outputs/apk/release/app-arm64-v8a-release-unsigned.apk ../release-artifacts/Book-Worm-2.3.3-unsigned.apk
+          cp app/build/outputs/apk/release/app-x86_64-release-unsigned.apk ../release-artifacts/Book-Worm-2.3.3-x86_64-unsigned.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk ../upgrade-artifacts/Book-Worm-upgrade-test.apk
+      - name: Verify the production APKs against the signed stable distribution
+        shell: bash
+        run: |
+          set -euxo pipefail
+          curl --fail --location --retry 3 'https://github.com/hosseinzamaninasab/Book-Worm/releases/download/android-v2.3.2/Book-Worm-2.3.2.apk' -o upgrade-artifacts/Book-Worm-2.3.2.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose --print-certs upgrade-artifacts/Book-Worm-2.3.2.apk
+          "$tools/aapt2" dump badging upgrade-artifacts/Book-Worm-2.3.2.apk > upgrade-artifacts/stable-badging.txt
+          grep -q "package: name='io.github.hosseinzamaninasab.bookworm' versionCode='23009' versionName='2.3.2'" upgrade-artifacts/stable-badging.txt
+          for apk in release-artifacts/*.apk; do
+            "$tools/aapt2" dump badging "$apk" > "$apk.badging.txt"
+            grep -q "package: name='io.github.hosseinzamaninasab.bookworm' versionCode='23012' versionName='2.3.3'" "$apk.badging.txt"
+            grep -q "application-label:'Book Worm'" "$apk.badging.txt"
+            ! grep -q application-debuggable "$apk.badging.txt"
+            "$tools/zipalign" -c -P 16 4 "$apk"
+            if "$tools/apksigner" verify "$apk"; then exit 1; fi
+          done
+          "$tools/aapt2" dump badging upgrade-artifacts/Book-Worm-upgrade-test.apk | grep "io.github.hosseinzamaninasab.bookworm.test"
+          python - <<'PY2'
+          import zipfile, hashlib
+          def assets(path):
+              with zipfile.ZipFile(path) as z:
+                  return {n:hashlib.sha256(z.read(n)).digest() for n in z.namelist() if n.startswith('assets/public/') and not n.endswith('/')}
+          stable=assets('upgrade-artifacts/Book-Worm-2.3.2.apk')
+          expected={'assets/public/'+n for n in ('native-comic-ocr.mjs','pdf.mjs','quick-reader.mjs','reader.mjs','paddle-focused.mjs')}
+          for path,preview in [('release-artifacts/Book-Worm-2.3.3-unsigned.apk','preview-artifacts/Book-Worm-2.3.3-Paddle-Beta3.apk'),('release-artifacts/Book-Worm-2.3.3-x86_64-unsigned.apk','preview-artifacts/Book-Worm-Paddle-x86.apk')]:
+              new=assets(path)
+              assert new==assets(preview)
+              assert {n for n in set(stable)|set(new) if stable.get(n)!=new.get(n)}==expected
+              with zipfile.ZipFile(path) as z:
+                  assert not [n for n in z.namelist() if n.lower().endswith(('.keystore','.jks','.p12','.pem','.key','.pdf','.cbz','.epub'))]
+              print('Verified exact preview and stable assets:',path)
+          PY2
+          git rev-parse HEAD > release-artifacts/SOURCE-COMMIT.txt
+          (cd release-artifacts && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Book-Worm-Paddle-2.3.3-UNSIGNED
+          path: release-artifacts/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Book-Worm-Paddle-upgrade-fixtures
+          path: upgrade-artifacts/
+          retention-days: 7
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: Book-Worm-Paddle-Preview-ARM64
@@ -111,6 +168,14 @@ jobs:
         with:
           name: Book-Worm-Paddle-smoke-test
           path: artifacts
+      - uses: actions/download-artifact@v4
+        with:
+          name: Book-Worm-Paddle-2.3.3-UNSIGNED
+          path: release-artifacts
+      - uses: actions/download-artifact@v4
+        with:
+          name: Book-Worm-Paddle-upgrade-fixtures
+          path: upgrade-artifacts
       - name: Configure KVM and SDK system image
         timeout-minutes: 14
         shell: bash
@@ -185,8 +250,39 @@ jobs:
             sleep 2
           done
           grep -E '^[[:space:]]*Active default network: none[[:space:]]*$' connectivity.txt
-          timeout --kill-after=15s 600s adb shell am instrument -w -r io.github.hosseinzamaninasab.bookworm.paddlepreview3.test/androidx.test.runner.AndroidJUnitRunner | tee smoke-result.txt
+          timeout --kill-after=15s 600s adb shell am instrument -w -r -e class io.github.hosseinzamaninasab.bookworm.beta.BookWormSmokeTest,io.github.hosseinzamaninasab.bookworm.beta.BookWormControlsTest,io.github.hosseinzamaninasab.bookworm.beta.BookWormGestureTest io.github.hosseinzamaninasab.bookworm.paddlepreview3.test/androidx.test.runner.AndroidJUnitRunner | tee smoke-result.txt
           grep -q 'OK (3 tests)' smoke-result.txt
+      - name: Verify real stable-to-production upgrade without resetting preferences or library
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euxo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          testkey="$RUNNER_TEMP/upgrade-test.jks"
+          keytool -genkeypair -keystore "$testkey" -storepass changeit -keypass changeit -alias upgrade -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Ephemeral CI test only"
+          "$tools/apksigner" sign --ks "$testkey" --ks-pass pass:changeit --key-pass pass:changeit --out "$RUNNER_TEMP/stable.apk" upgrade-artifacts/Book-Worm-2.3.2.apk
+          "$tools/apksigner" sign --ks "$testkey" --ks-pass pass:changeit --key-pass pass:changeit --out "$RUNNER_TEMP/candidate.apk" release-artifacts/Book-Worm-2.3.3-x86_64-unsigned.apk
+          "$tools/apksigner" sign --ks "$testkey" --ks-pass pass:changeit --key-pass pass:changeit --out "$RUNNER_TEMP/upgrade-test.apk" upgrade-artifacts/Book-Worm-upgrade-test.apk
+          timeout 90s adb install "$RUNNER_TEMP/stable.apk"
+          timeout 90s adb install "$RUNNER_TEMP/upgrade-test.apk"
+          target=io.github.hosseinzamaninasab.bookworm
+          tests="$target.beta.BookWormUpgradeTest"
+          timeout 90s adb shell am instrument -w -r -e class "$tests#seedOldRelease" "$target.test/androidx.test.runner.AndroidJUnitRunner" | tee seed-upgrade.txt
+          grep -F 'OK (1 test)' seed-upgrade.txt
+          timeout 90s adb install -r "$RUNNER_TEMP/candidate.apk"
+          timeout 90s adb shell am instrument -w -r -e class "$tests#verifyNewRelease" "$target.test/androidx.test.runner.AndroidJUnitRunner" | tee verify-upgrade.txt
+          grep -F 'OK (1 test)' verify-upgrade.txt
+      - name: Exercise production OCR and controls after the upgrade check
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          set -euxo pipefail
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          # This is ONLY the disposable emulator, after verifying the upgrade.
+          timeout 30s adb shell pm clear io.github.hosseinzamaninasab.bookworm
+          timeout --kill-after=15s 600s adb shell am instrument -w -r -e class io.github.hosseinzamaninasab.bookworm.beta.BookWormSmokeTest,io.github.hosseinzamaninasab.bookworm.beta.BookWormControlsTest,io.github.hosseinzamaninasab.bookworm.beta.BookWormGestureTest io.github.hosseinzamaninasab.bookworm.test/androidx.test.runner.AndroidJUnitRunner | tee production-smoke.txt
+          grep -q 'OK (3 tests)' production-smoke.txt
       - name: Collect diagnostics
         if: always()
         timeout-minutes: 2
@@ -209,4 +305,7 @@ jobs:
             adb-devices.txt
             android-logcat.txt
             smoke-result.txt
+            seed-upgrade.txt
+            verify-upgrade.txt
+            production-smoke.txt
           retention-days: 7
