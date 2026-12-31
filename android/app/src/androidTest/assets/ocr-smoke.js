@@ -243,7 +243,7 @@ window.__bwSmoke=null;
       /HELLO WORLD/i.test(reads[0].selected) && /I['’]M READY NOW/i.test(reads[1].selected) &&
       !/GO/i.test(reads[1].selected) && /ANOTHER LEVEL/i.test(reads[2].selected) &&
       /WAIT FOR ME THE DOOR IS OPEN NOW/i.test(reads[3].selected) && reads[3].method==='eng-comic-ocr-v13' && reads[3].stats.isolated && reads[3].stats.engine==='paddle-v6' &&
-      reads.slice(0,3).filter(r=>r.method==='eng-comic-ocr-v13').length>=2 && fiveComplete && extraComplete>=24 && extraNeighbor===0 && fontStats.complete>=10 && fontStats.letters===6 && fontStats.numbers===6 && fineStats.complete>=3 && fineStats.detail>=2 && fineStats.neighbor===0 && defaultAutoOcr && nativeWarm && themes.every(Boolean) && changeWorks && backLocated &&
+      reads.slice(0,3).filter(r=>r.method==='eng-comic-ocr-v13').length>=2 && fiveComplete && extraComplete>=24 && extraNeighbor===0 && fontStats.complete>=10 && fontStats.letters===6 && fontStats.numbers===6 && fineStats.complete===4 && fineCases[0].detail && fineStats.neighbor===0 && defaultAutoOcr && nativeWarm && themes.every(Boolean) && changeWorks && backLocated &&
       faText.includes('سلام') && beforePersian.created===1 && beforePersian.reused===2);
   }catch(e){window.__bwSmoke=false;window.__bwSmokeError=String(e);}
   finally{if(pdf)await pdf.destroy().catch(()=>{});}
