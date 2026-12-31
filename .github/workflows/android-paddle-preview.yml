@@ -224,7 +224,19 @@ jobs:
             sleep 3
           done
           test "$(timeout 20s adb shell getprop sys.boot_completed | tr -d '\r')" = 1
-          timeout 20s adb shell input keyevent 82
+          # A fresh Pixel emulator sometimes raises a launcher ANR before our app
+          # starts; that system dialog steals physical instrumentation touches.
+          # Suppress system error dialogs only on this disposable CI emulator,
+          # stop the stalled launcher, and keep app test failures fatal.
+          timeout 20s adb shell settings put global hide_error_dialogs 1
+          timeout 20s adb shell settings put secure anr_show_background 0
+          timeout 20s adb shell am force-stop com.google.android.apps.nexuslauncher
+          timeout 20s adb shell wm dismiss-keyguard
+          sleep 5
+          timeout 20s adb shell dumpsys window windows > window-preflight.txt
+          if grep -F 'Application Not Responding: com.google.android.apps.nexuslauncher' window-preflight.txt; then
+            echo 'Emulator launcher dialog still open before app tests'; exit 1
+          fi
           timeout 20s adb shell settings put global window_animation_scale 0
           timeout 20s adb shell settings put global transition_animation_scale 0
           timeout 20s adb shell settings put global animator_duration_scale 0
@@ -301,6 +313,7 @@ jobs:
             avd-create.log
             emulator.log
             webview.txt
+            window-preflight.txt
             connectivity.txt
             adb-devices.txt
             android-logcat.txt
